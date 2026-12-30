@@ -130,16 +130,22 @@ namespace StrategyTester
 			var headroom = 0.1 + 0.05 * (comparison.Strategies.Count + 1);
 			plot.Axes.SetLimitsY(limits.Bottom, limits.Top + (limits.Top - limits.Bottom) * headroom);
 
-			AddTable(plot, comparison.ToTable().Split(Environment.NewLine), curves.Select(x => x.Color).ToList());
+			var colors = curves.Select(x => x.Color).ToList();
+			var table  = AddTable(plot, comparison.ToTable().Split(Environment.NewLine), colors);
 
-			FormsPlotViewer.Launch(plot, $"{comparison.Settings.Ticker} strategy comparison", 1400, 800); // wide enough for the legend and the table side by side
+			using var form = FormsPlotViewer.CreateForm(plot, $"{comparison.Settings.Ticker} strategy comparison", 1400, 800); // wide enough for the legend and the table side by side
+
+			AddParameterTooltips(form, table, comparison, colors);
+			form.ShowDialog();
 		}
 
 		// An annotation has one text color, so the box with the header is drawn first and then every row on top of it.
 		// All of them have the same lines, blank except for their own, which makes them the same size and keeps the rows in place.
-		private static void AddTable(ScottPlot.Plot plot, string[] lines, IReadOnlyList<ScottPlot.Color> rowColors)
+		private static ScottPlot.Plottables.Annotation AddTable(ScottPlot.Plot plot, string[] lines, IReadOnlyList<ScottPlot.Color> rowColors)
 		{
 			var blank = new string(' ', lines[0].Length);
+
+			ScottPlot.Plottables.Annotation? box = null;
 
 			for (int i = 0; i < lines.Length; i++)
 			{
@@ -151,6 +157,7 @@ namespace StrategyTester
 
 				if (i == 0)
 				{
+					box                        = label;
 					label.LabelBackgroundColor = ScottPlot.Colors.White;
 				}
 				else
@@ -161,6 +168,56 @@ namespace StrategyTester
 					label.LabelShadowColor     = ScottPlot.Colors.Transparent;
 				}
 			}
+
+			return box!;
+		}
+
+		/// <summary>Hovering over a strategy in the legend or in the table shows the parameters it used in every period.</summary>
+		private static void AddParameterTooltips(Form form, ScottPlot.Plottables.Annotation table, ComparisonResult comparison, IReadOnlyList<ScottPlot.Color> colors)
+		{
+			var formsPlot = form.Controls.OfType<FormsPlot>().Single();
+			var texts     = comparison.Strategies.Select(x => x.Name + Environment.NewLine + Environment.NewLine + x.Result.ParametersTable()).ToList();
+
+			// A label instead of a ToolTip: it appears at once, stays while the mouse is there, and can use a monospace font
+			var tooltip = new System.Windows.Forms.Label
+			{
+				AutoSize    = true,
+				Visible     = false,
+				BackColor   = System.Drawing.Color.White,
+				BorderStyle = BorderStyle.FixedSingle,
+				Font        = new System.Drawing.Font("Consolas", 11),
+				Padding     = new Padding(8),
+				UseMnemonic = false,
+			};
+
+			form.Controls.Add(tooltip);
+			tooltip.BringToFront();
+
+			formsPlot.MouseMove += (_, e) =>
+			{
+				var mouse = new ScottPlot.Pixel(e.X, e.Y);
+
+				if (ComparisonHitTest.StrategyAt(formsPlot.Plot, table, comparison.Strategies.Count, mouse) is not { } i)
+				{
+					tooltip.Visible = false;
+					return;
+				}
+
+				var color = colors[i];
+
+				tooltip.Text      = texts[i];
+				tooltip.ForeColor = System.Drawing.Color.FromArgb(color.R, color.G, color.B);
+
+				// Below and to the right of the mouse, or on the other side if it doesn't fit there
+				var size = tooltip.PreferredSize;
+				int x    = e.X + 16 + size.Width  <= form.ClientSize.Width  ? e.X + 16 : Math.Max(0, e.X - 16 - size.Width);
+				int y    = e.Y + 16 + size.Height <= form.ClientSize.Height ? e.Y + 16 : Math.Max(0, e.Y - 16 - size.Height);
+
+				tooltip.Location = new System.Drawing.Point(x, y);
+				tooltip.Visible  = true;
+			};
+
+			formsPlot.SKControl!.MouseLeave += (_, _) => tooltip.Visible = false;
 		}
 
 		private static ScottPlot.Plottables.Scatter AddCurve(ScottPlot.Plot plot, string name, IReadOnlyList<(DateTime date, decimal value)> values)

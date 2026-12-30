@@ -14,7 +14,7 @@ namespace StrategyTester
 		private static WalkForwardSetup[] SetupsToCompare => [
 			DcaStrategy.WalkForwardSetup, 
 			BuyWhenDownStrategy.WalkForwardSetup, 
-			MACrossOverStrategy.WalkForwardSetup,
+			//MACrossOverStrategy.WalkForwardSetup,
 			..HulbertSetups
 		];
 
@@ -140,6 +140,9 @@ namespace StrategyTester
 
 			Console.WriteLine(Environment.NewLine + $"Out-of-sample {reports[0].StartDate:yyyy-MM-dd} - {reports.Last().EndDate:yyyy-MM-dd}, total invested {comparison.TotalInvested[^1].Value:C}" + Environment.NewLine);
 			Console.WriteLine(comparison.ToTable());
+
+			foreach (var (name, result) in comparison.Strategies)
+				Console.WriteLine(Environment.NewLine + name + Environment.NewLine + result.ParametersTable());
 		}
 
 		private static WalkForwardResult RunWalkForward(WalkForwardSetup setup, string ticker, decimal initialInvestment, decimal amountEachMonth, IList<StockPrice> dataPoints)

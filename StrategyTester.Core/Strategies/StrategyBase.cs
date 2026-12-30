@@ -69,6 +69,10 @@
 			_overrideExitLogic = logic;
 		}
 
+		/// <summary>The parameters that tell this instance apart from the others in its grid, for showing in tables.</summary>
+		public virtual IReadOnlyList<(string Name, string Value)> Parameters =>
+			string.IsNullOrEmpty(ParametersDescription) ? [] : [("Parameters", ParametersDescription)];
+
 		public virtual (decimal x, decimal y) GetHeatmapKey()
 		{
 			return (0, 0);

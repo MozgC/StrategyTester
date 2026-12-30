@@ -76,7 +76,17 @@ public class HulbertNasdaqSentimentStrategyTests
 	{
 		var grid = HulbertNasdaqSentimentStrategy.ParameterGrid("X", Sentiment(0)).Cast<HulbertNasdaqSentimentStrategy>().ToList();
 
-		Assert.That(grid,                                 Has.Count.EqualTo(19 * 14));
-		Assert.That(grid.Count(x => x.SellAbove == null), Is.EqualTo(19));
+		Assert.That(grid,                                 Has.Count.EqualTo(55 * 31)); // buy -70..-16, sell 65..94 or never
+		Assert.That(grid.Count(x => x.SellAbove == null), Is.EqualTo(55));
+	}
+
+	[Test]
+	public void Parameters_DescribeTheBuyAndSellLevels()
+	{
+		var neverSells = new HulbertNasdaqSentimentStrategy("X", Sentiment(0), -20);
+		var sells      = new HulbertNasdaqSentimentStrategy("X", Sentiment(0), -20, 90);
+
+		Assert.That(neverSells.Parameters, Is.EqualTo(new[] { ("Buy below", "-20%"), ("Sell above", "never") }));
+		Assert.That(sells.Parameters,      Is.EqualTo(new[] { ("Buy below", "-20%"), ("Sell above", "90%") }));
 	}
 }

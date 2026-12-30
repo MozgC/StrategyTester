@@ -44,6 +44,21 @@ public class ComparisonTests
 	}
 
 	[Test]
+	public void ParametersTable_HasOneLinePerOutOfSampleWindow()
+	{
+		var result = StrategyComparer.Compare(
+			new ComparisonSettings("X", Wavy(120), InSampleMonths: 2, OutOfSampleMonths: 1),
+			DcaStrategy.WalkForwardSetup, BuyWhenDownStrategy.WalkForwardSetup);
+
+		var lines = result.Strategies[1].Result.ParametersTable().Split(Environment.NewLine);
+
+		Assert.That(lines,    Has.Length.EqualTo(result.Strategies[1].Result.OOSRunReports.Count + 1));
+		Assert.That(lines[0], Does.StartWith("Out-of-sample year starting  Down to buy"));
+		Assert.That(lines[1], Does.StartWith($"{result.Strategies[1].Result.OOSRunReports[0].StartDate:yyyy-MM}"));
+		Assert.That(result.Strategies[0].Result.ParametersTable(), Does.StartWith("No parameters"));
+	}
+
+	[Test]
 	public void Run_RejectsNegativeInterestRate() =>
 		Assert.That(() => new ScriptedStrategy().Run(Daily(1, 2), false, annualInterestRate: -1), Throws.InstanceOf<ArgumentOutOfRangeException>());
 

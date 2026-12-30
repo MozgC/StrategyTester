@@ -56,6 +56,13 @@
 
 		public override bool BuysOnFirstDay => false;
 
+		public override IReadOnlyList<(string Name, string Value)> Parameters =>
+		[
+			("Down to buy",   $"{PctDownFromPeakToBuy}%"),
+			("Non-down days", $"{DaysOfNonGoingDownToBuy}"),
+			("All in at",     $"{PctDownToInvestAllCash}% down"),
+		];
+
 		public override (decimal x, decimal y) GetHeatmapKey()
 		{
 			return (PctDownFromPeakToBuy, DaysOfNonGoingDownToBuy);

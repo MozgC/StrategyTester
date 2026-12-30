@@ -92,7 +92,7 @@ namespace StrategyTester
 				equityCurve.Add((inSampleAndOutSampleData.OutOfSample.Last().Date, oosRunReport.FinalInvestment));
 				firstOosRun = false;
 				
-				Console.WriteLine($"OOS run: {oosRunReport.InitialInvestment:C} -> {oosRunReport.FinalInvestment:C}, Passed OOS Filter = {passedOOSFilter}");
+				Console.WriteLine($"OOS run from {inSampleAndOutSampleData.OutOfSample[0].Date:yyyy-MM} till {inSampleAndOutSampleData.OutOfSample.Last().Date:yyyy-MM}: {oosRunReport.InitialInvestment:C} -> {oosRunReport.FinalInvestment:C}, Passed OOS Filter = {passedOOSFilter}");
 			}
 
 			return new WalkForwardResult(oosReports, equityCurve, heatMap, ooSRunsPassedOOSFilterCount);

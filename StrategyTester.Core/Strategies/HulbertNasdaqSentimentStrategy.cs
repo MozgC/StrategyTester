@@ -1,6 +1,7 @@
 ﻿namespace StrategyTester;
 
 /// <summary>
+/// https://hulbertratings.com/nasdaq-sentiment/
 /// Contrarian strategy on the Hulbert Nasdaq Newsletter Sentiment Index (HNNSI): the average Nasdaq exposure
 /// recommended by short-term market timers, from -200% to +200%.
 /// Invests all cash while the index is below BuyBelow (deposits made meanwhile are invested as they arrive, later ones
@@ -39,6 +40,9 @@ public class HulbertNasdaqSentimentStrategy : StrategyBase
 
 	public override bool BuysOnFirstDay => false;
 
+	public override IReadOnlyList<(string Name, string Value)> Parameters =>
+		[("Buy below", $"{BuyBelow}%"), ("Sell above", SellAbove == null ? "never" : $"{SellAbove}%")];
+
 	public override (decimal x, decimal y) GetHeatmapKey() => (BuyBelow, SellAbove ?? NeverSellHeatmapKey);
 
 	public override (string x, string y) HeatmapAxisLabels => ("Buy below, %", $"Sell above, % ({NeverSellHeatmapKey} = never)");
@@ -56,14 +60,23 @@ public class HulbertNasdaqSentimentStrategy : StrategyBase
 
 	public override IEnumerable<StrategyBase> GenerateStrategies(string ticker) => ParameterGrid(ticker, _sentiment, AmountEachMonth);
 
-	// Buy below -70..20 step 5, sell above 30..90 step 5 or never
+	// Buy below -70..-16 step 1, sell above 65..94 step 1 or never
 	public static IEnumerable<StrategyBase> ParameterGrid(string ticker, SentimentSeries sentiment, decimal amountEachMonth = 0)
 	{
-		for (int buyBelow = -70; buyBelow <= 20; buyBelow += 5)
+		// HNNSI percentiles: 6,724 daily readings, 2000-04-10 - 2026-12-28
+		//
+		// Extreme | Top (at or above) | Bottom (at or below)
+		// --------+-------------------+---------------------
+		//   20%   |       65.7%       |       -16.7%
+		//   10%   |       75.0%       |       -40.0%
+		//    5%   |       81.3%       |       -53.9%
+		//    1%   |       93.8%       |       -69.2%
+		
+		for (int buyBelow = -70; buyBelow <= -16; buyBelow += 1)
 		{
 			yield return new HulbertNasdaqSentimentStrategy(ticker, sentiment, buyBelow, null, amountEachMonth);
 
-			for (int sellAbove = 30; sellAbove <= 90; sellAbove += 5)
+			for (int sellAbove = 65; sellAbove <= 94; sellAbove += 1)
 			{
 				yield return new HulbertNasdaqSentimentStrategy(ticker, sentiment, buyBelow, sellAbove, amountEachMonth);
 			}

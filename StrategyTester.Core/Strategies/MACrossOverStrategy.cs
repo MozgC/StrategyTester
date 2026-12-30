@@ -12,6 +12,8 @@
 		private          decimal? _emaPrev;
 		private          decimal  _price;
 
+		public override IReadOnlyList<(string Name, string Value)> Parameters => [("EMA days", $"{EmaDays}"), ("MA days", $"{MaDays}")];
+
 		public MACrossOverStrategy(string ticker, int emaDays, int maDays, bool allowSellingAtLoss = true, decimal amountEachMonth = 0) 
 			: base(
 				ticker, 

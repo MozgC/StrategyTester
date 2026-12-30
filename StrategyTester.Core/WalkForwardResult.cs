@@ -66,6 +66,24 @@ public class WalkForwardResult
 		}
 	}
 
+	/// <summary>The parameters used in each out-of-sample window, as fixed-width text: a header and one line per window.</summary>
+	public string ParametersTable()
+	{
+		var names = OOSRunReports[0].Strategy.Parameters.Select(x => x.Name).ToList();
+
+		if (names.Count == 0)
+			return "No parameters: the same rule in every period.";
+
+		var rows = OOSRunReports
+			.Select(x => x.Strategy.Parameters.Select(p => p.Value).Prepend($"{x.StartDate:yyyy-MM}").ToList())
+			.Prepend(names.Prepend("Out-of-sample year starting").ToList())
+			.ToList();
+
+		var widths = Enumerable.Range(0, names.Count + 1).Select(i => rows.Max(row => row[i].Length)).ToList();
+
+		return string.Join(Environment.NewLine, rows.Select(row => string.Join("  ", row.Select((cell, i) => cell.PadRight(widths[i]))).TrimEnd()));
+	}
+
 	public decimal PercentOfOOSRunsPassedFilter => (decimal)OOSRunsPassedOOSFilterCount / OOSRunReports.Count;
 
 	public WalkForwardResult(

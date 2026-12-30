@@ -12,6 +12,8 @@ public class DcaStrategy : StrategyBase
 	{
 	}
 
+	public override IReadOnlyList<(string Name, string Value)> Parameters => []; // nothing is optimized
+
 	protected override bool CalcDailyParametersAndDecideIfCanBuyOrSell(int currentIndex) => true;
 
 	protected override bool ShouldEnter() => IsMonthStart;
