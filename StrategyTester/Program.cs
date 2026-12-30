@@ -14,7 +14,7 @@ namespace StrategyTester
 		private static WalkForwardSetup[] SetupsToCompare => [
 			DcaStrategy.WalkForwardSetup, 
 			BuyWhenDownStrategy.WalkForwardSetup, 
-			//MACrossOverStrategy.WalkForwardSetup
+			MACrossOverStrategy.WalkForwardSetup
 		];
 
 		private const decimal InitialInvestment  = 1000;

@@ -1,32 +1,129 @@
-Application for trying, optimizing and testing different investment strategies.
+Application for trying, optimizing, testing and comparing investment strategies.
 
-It uses Yahoo Finance or AlphaVantage.NET libraries	to get historical stock data.
+It uses Yahoo Finance or AlphaVantage.NET libraries to get historical stock data.
 
-Then a developer should implement different strategies (deriving from the Strategy class) in order to optimize and test them.
+A developer implements strategies (deriving from the `StrategyBase` class) in order to optimize, test and compare them.
 
-The application offers testing approaches, which are used by professional traders: Walk-Forward optimization & testing, 
-Monte Carlo analysis, Monkey trading (random trades), comparing to just buy-and-hold strategy, etc.
+The application offers testing approaches which are used by professional traders: Walk-Forward optimization & testing,
+Monte Carlo analysis, Monkey trading (random trades), comparison with a benchmark (Buy & Hold or DCA), etc.
 
-The application also shows an Equity Curve graph and a heatmap of different strategy parameters performance.
+## Comparing strategies
 
-### Getting started
+Any number of strategies can be walk-forward tested under the same conditions: same money, same in-sample and out-of-sample windows,
+and the same criterion for picking the best parameters. Each strategy keeps its own parameter grid and filters.
+The graph shows the account value of every strategy on each out-of-sample day, the total money invested, and a summary table.
 
-The application starts all the optimization and testing for some specific security (ticker) using the Moving Averages Crossover strategy out of the box.  
-You can run the application right away and see the testing results.
+![Strategy comparison](Images/StrategyComparison.png)
 
-You can change the security and the strategy at the top of Program.cs:
+*QQQ, $1,000 initial investment plus $1,000 each month.*
 
 ```csharp
-private const  string           Security = "SOXL";
-private static WalkForwardSetup Setup    => MACrossOverStrategy.WalkForwardSetup;  // or BuyWhenDownStrategy.WalkForwardSetup
+var comparison = StrategyComparer.Compare(
+	new ComparisonSettings(ticker, dataPoints, initialInvestment, amountEachMonth, annualInterestRate),
+	DcaStrategy.WalkForwardSetup,
+	BuyWhenDownStrategy.WalkForwardSetup,
+	MACrossOverStrategy.WalkForwardSetup);
+
+Console.WriteLine(comparison.ToTable());
+ScottPlotHelper.DrawComparison(comparison);
 ```
 
-To add your own strategy:
-1. Create a new class in StrategyTester.Core derived from Strategy and implement the required methods.
-2. Add a static `WalkForwardSetup` property to it: the parameter grid to optimize over, the in-sample and out-of-sample filters, and the optimization criterion (see MACrossOverStrategy).
-3. Point `Setup` in Program.cs at it.
+The best parameters are those with the highest final account value in-sample. Another criterion can be given:
 
-### Sample output:
+```csharp
+new ComparisonSettings(ticker, dataPoints) { OptimizeBy = r => r.ReturnToDrawdownRatio }
+```
+
+The window sizes come from `ComparisonSettings` (48 months in-sample and 12 months out-of-sample by default), not from the strategies' setups.
+
+Columns of the table:
+
+| Column | Meaning |
+|---|---|
+| Final value | Account value (cash + shares) on the last day |
+| XIRR % | Money-weighted annual return: takes into account when each deposit was made |
+| Yearly % | Time-weighted annual return: deposits don't count as gains |
+| Max DD % | Largest time-weighted fall from a peak over the whole out-of-sample period |
+| Trades | Number of trades |
+
+## Getting started
+
+Requirements: .NET 10 SDK. The console application uses Windows Forms for the graphs, so it needs Windows.
+
+Run the `StrategyTester` project. Out of the box it compares the strategies listed at the top of Program.cs.
+Everything to choose is there:
+
+```csharp
+private const  string           Security = "QQQ";
+private static WalkForwardSetup Setup    => MACrossOverStrategy.WalkForwardSetup;  // used when not comparing
+
+// true = compare the strategies below instead of testing the single Setup above
+private static readonly bool CompareStrategies = true;
+private static WalkForwardSetup[] SetupsToCompare => [
+	DcaStrategy.WalkForwardSetup,
+	BuyWhenDownStrategy.WalkForwardSetup,
+	MACrossOverStrategy.WalkForwardSetup
+];
+
+private const decimal InitialInvestment  = 1000;
+private const decimal AmountEachMonth    = 1000;
+private const decimal AnnualInterestRate = 0; // percent a year earned on cash, 5 = 5%
+```
+
+With `CompareStrategies = false` the application tests the single `Setup`: walk-forward, a benchmark, monkey tests,
+Monte Carlo simulations, the equity curve and a heatmap of the strategy parameters' performance.
+
+## Money
+
+* `initialInvestment` is the cash on the first day.
+* `amountEachMonth` is added on the first business day of every month after the starting one. Buy & Hold takes no deposits.
+* `annualInterestRate` is earned on idle cash, compounded daily. The default is 0.
+
+## Strategies
+
+| Strategy | What it does | Walk-forward setup |
+|---|---|---|
+| `BuyAndHoldStrategy` | Invests everything on the first day | no |
+| `DcaStrategy` | Invests the initial amount on the first day, then every deposit as it arrives | yes (nothing to optimize) |
+| `BuyWhenDownStrategy` | Buys in parts as the price falls from its peak, never sells | yes |
+| `MACrossOverStrategy` | Buys and sells when the EMA crosses the moving average | yes |
+| `BuyLowSellHighStrategy` | Sells when up a given percent, buys again near the low of the period | no |
+| `SaveCashInvestWhenDropStrategy` | Saves cash and invests it when the price has dropped from its recent maximum | no |
+
+Only strategies with a walk-forward setup can be used in the walk-forward and comparison runs.
+
+### Buy When Down
+
+* Every `PctDownFromPeakToBuy` percent below the peak allows that share of `PctDownToInvestAllCash` (35%) of the money to be invested.
+  For example, with a 10% step: 10/35 of it at 10% down, 20/35 at 20% down, everything at 35% down.
+* "The money" is the cash at the peak plus the deposits and interest received since.
+* It never invests more than the current level allows, and catches up on levels and deposits it missed.
+* It buys only after the price hasn't gone down for `DaysOfNonGoingDownToBuy` days in a row.
+* A run that doesn't continue an earlier one takes its first peak from the previous 48 months of history, when there is some.
+* The optimizer tries steps of 3..17% and 0..10 non-down days.
+
+## Walk-forward
+
+The parameters are optimized on the in-sample window and then applied to the following out-of-sample window, and so on.
+The account (cash, shares and the strategy's state) carries over from one out-of-sample window to the next.
+Earlier prices are used to warm up the indicators, so a long moving average works from the first day of a window.
+
+## Adding your own strategy
+
+1. Create a class in StrategyTester.Core derived from `StrategyBase` and implement the required methods.
+2. Add a static `WalkForwardSetup` property to it: the parameter grid to optimize over, the in-sample and out-of-sample filters,
+   and the optimization criterion (see `MACrossOverStrategy`).
+3. Point `Setup` in Program.cs at it, or add it to `SetupsToCompare`.
+
+## Tests
+
+```
+dotnet test StrategyTester.Tests
+```
+
+## Sample output of a single-strategy run
+
+*From an earlier version of the application, so current numbers will differ.*
 
 Security: **SOXL**  
 Initial investment: $1,000.00  
