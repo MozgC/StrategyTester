@@ -89,6 +89,7 @@ Monte Carlo simulations, the equity curve and a heatmap of the strategy paramete
 | `MACrossOverStrategy` | Buys and sells when the EMA crosses the moving average | yes |
 | `BuyLowSellHighStrategy` | Sells when up a given percent, buys again near the low of the period | no |
 | `SaveCashInvestWhenDropStrategy` | Saves cash and invests it when the price has dropped from its recent maximum | no |
+| `HulbertNasdaqSentimentStrategy` | Buys when the Hulbert Nasdaq sentiment index is low, optionally sells when it's high | yes |
 
 Only strategies with a walk-forward setup can be used in the walk-forward and comparison runs.
 
@@ -101,6 +102,16 @@ Only strategies with a walk-forward setup can be used in the walk-forward and co
 * It buys only after the price hasn't gone down for `DaysOfNonGoingDownToBuy` days in a row.
 * A run that doesn't continue an earlier one takes its first peak from the previous 48 months of history, when there is some.
 * The optimizer tries steps of 3..17% and 0..10 non-down days.
+
+### Hulbert Nasdaq sentiment
+
+The [HNNSI](https://hulbertratings.com/nasdaq-sentiment/) is the average Nasdaq exposure recommended by short-term market timers,
+read as a contrarian signal. The strategy invests all cash while the index is below the buy level, and optionally sells
+everything while it's above the sell level. It acts on the previous day's value, because the index is published after the close.
+The optimizer tries buy levels of -70..20% and sell levels of 30..90% or never selling.
+
+The data needs a paid subscription and is not in the repository. Save the CSV as `StrategyTester/Data/NasdaqSentiment.csv`;
+without it the strategy is skipped.
 
 ## Walk-forward
 

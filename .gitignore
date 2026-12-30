@@ -286,3 +286,6 @@ __pycache__/
 *.btm.cs
 *.odx.cs
 *.xsd.cs
+
+# Paid data from Hulbert Ratings
+StrategyTester/Data/NasdaqSentiment.csv

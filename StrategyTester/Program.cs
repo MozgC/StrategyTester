@@ -14,8 +14,18 @@ namespace StrategyTester
 		private static WalkForwardSetup[] SetupsToCompare => [
 			DcaStrategy.WalkForwardSetup, 
 			BuyWhenDownStrategy.WalkForwardSetup, 
-			MACrossOverStrategy.WalkForwardSetup
+			MACrossOverStrategy.WalkForwardSetup,
+			..HulbertSetups
 		];
+
+		// Paid data from Hulbert Ratings, not in git. To update it, replace the file with the one from the latest email.
+		private static readonly string SentimentFile = Path.Combine(AppContext.BaseDirectory, "Data", "NasdaqSentiment.csv");
+
+		private static readonly Lazy<SentimentSeries?> Sentiment = new(() => File.Exists(SentimentFile) ? SentimentSeries.Load(SentimentFile) : null);
+
+		private static WalkForwardSetup[] HulbertSetups => Sentiment.Value is { } sentiment
+			? [HulbertNasdaqSentimentStrategy.WalkForwardSetup(sentiment)]
+			: [];
 
 		private const decimal InitialInvestment  = 1000;
 		private const decimal AmountEachMonth    = 1000;
@@ -41,6 +51,10 @@ namespace StrategyTester
 			decimal amountEachMonth    = AmountEachMonth;
 			Console.WriteLine($"Amount each month: {amountEachMonth:C}");
 			Console.WriteLine($"Interest on cash: {AnnualInterestRate}% a year");
+
+			Console.WriteLine(Sentiment.Value is { } sentiment
+				? $"Sentiment data: {sentiment.FirstDate:yyyy-MM-dd} - {sentiment.LastDate:yyyy-MM-dd}"
+				: $"No sentiment data ({SentimentFile}), skipping the Hulbert strategy.");
 
 			_client = new YahooFinanceProvider();
 			var dataPoints = _client.GetLast10YearsOfPrices(security);
