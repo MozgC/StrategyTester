@@ -59,6 +59,20 @@ public class ComparisonTests
 	}
 
 	[Test]
+	public void ToTable_ListsTheBestStrategyFirst()
+	{
+		var result = StrategyComparer.Compare(
+			new ComparisonSettings("X", Wavy(120), AmountEachMonth: 100, InSampleMonths: 2, OutOfSampleMonths: 1),
+			DcaStrategy.WalkForwardSetup, BuyWhenDownStrategy.WalkForwardSetup);
+
+		var expected = result.Strategies.OrderByDescending(x => x.Result.FinalInvestment).Select(x => x.Name).ToList();
+		var rows     = result.ToTable().Split(Environment.NewLine).Skip(1).ToList();
+
+		Assert.That(result.Ranked.Select(x => x.Name), Is.EqualTo(expected));
+		Assert.That(rows.Select((row, i) => row.StartsWith(expected[i])), Is.All.True);
+	}
+
+	[Test]
 	public void Run_RejectsNegativeInterestRate() =>
 		Assert.That(() => new ScriptedStrategy().Run(Daily(1, 2), false, annualInterestRate: -1), Throws.InstanceOf<ArgumentOutOfRangeException>());
 
@@ -154,8 +168,8 @@ public class ComparisonTests
 
 		Assert.That(table,    Has.Length.EqualTo(3));
 		Assert.That(table[0], Does.StartWith("Strategy").And.EndWith("Trades"));
-		Assert.That(table[1], Does.StartWith("DCA").And.Contain($"{dca.FinalInvestment:C}"));
-		Assert.That(table[2], Does.StartWith("Buy when down").And.EndWith($"{down.TotalTradeCount}"));
+		Assert.That(table.Single(x => x.StartsWith("DCA")),           Does.Contain($"{dca.FinalInvestment:C}"));
+		Assert.That(table.Single(x => x.StartsWith("Buy when down")), Does.EndWith($"{down.TotalTradeCount}"));
 	}
 
 	[Test]

@@ -13,11 +13,21 @@ public class HulbertNasdaqSentimentStrategy : StrategyBase
 	/// <summary>Stands for "never sells" on the heatmap.</summary>
 	private const decimal NeverSellHeatmapKey = 100;
 
+	/// <summary>Parameters are picked in-sample only if their buy signal came up in at least this many separate episodes.</summary>
+	private const int MinBuyEpisodes = 3;
+
+	/// <summary>A signal starts a new episode only after this many trading days (about a month) without one.</summary>
+	private const int DaysBetweenEpisodes = 21;
+
 	private readonly SentimentSeries _sentiment;
 	private          decimal?        _value;
+	private          int?            _lastSignalIndex;
 
 	public readonly decimal  BuyBelow;
 	public readonly decimal? SellAbove;
+
+	/// <summary>Separate spells of the index being below BuyBelow during the last run. Several days close together count once.</summary>
+	public int BuyEpisodes { get; private set; }
 
 	public HulbertNasdaqSentimentStrategy(string ticker, SentimentSeries sentiment, decimal buyBelow, decimal? sellAbove = null, decimal amountEachMonth = 0)
 		: base(
@@ -47,9 +57,23 @@ public class HulbertNasdaqSentimentStrategy : StrategyBase
 
 	public override (string x, string y) HeatmapAxisLabels => ("Buy below, %", $"Sell above, % ({NeverSellHeatmapKey} = never)");
 
+	protected override void OnRunStarting()
+	{
+		BuyEpisodes      = 0;
+		_lastSignalIndex = null;
+	}
+
 	protected override bool CalcDailyParametersAndDecideIfCanBuyOrSell(int currentIndex)
 	{
 		_value = _sentiment.ValueBefore(DataPoints[currentIndex].Date);
+
+		if (_value < BuyBelow)
+		{
+			if (_lastSignalIndex == null || currentIndex - _lastSignalIndex > DaysBetweenEpisodes)
+				BuyEpisodes++;
+
+			_lastSignalIndex = currentIndex;
+		}
 
 		return _value != null;
 	}
@@ -86,7 +110,7 @@ public class HulbertNasdaqSentimentStrategy : StrategyBase
 	public static WalkForwardSetup WalkForwardSetup(SentimentSeries sentiment) => new(
 		StrategyName:       "Hulbert sentiment",
 		GenerateStrategies: (ticker, amountEachMonth) => ParameterGrid(ticker, sentiment, amountEachMonth),
-		InSampleFilter:     _ => true,
+		InSampleFilter:     r => ((HulbertNasdaqSentimentStrategy)r.Strategy).BuyEpisodes >= MinBuyEpisodes,
 		OutOfSampleFilter:  r => r.FinalProfitRatio > 1,
 		IsLastBetter:       x => x.last.FinalInvestment > x.best.FinalInvestment);
 }

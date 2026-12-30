@@ -18,10 +18,13 @@ public record ComparedStrategy(string Name, WalkForwardResult Result);
 
 public record ComparisonResult(ComparisonSettings Settings, IReadOnlyList<ComparedStrategy> Strategies)
 {
-	/// <summary>The summary table as fixed-width text: a header and one line per strategy.</summary>
+	/// <summary>The strategies by final value, the best one first.</summary>
+	public IReadOnlyList<ComparedStrategy> Ranked => Strategies.OrderByDescending(x => x.Result.FinalInvestment).ToList();
+
+	/// <summary>The summary table as fixed-width text: a header and one line per strategy, in the order of Ranked.</summary>
 	public string ToTable()
 	{
-		var lines = Strategies
+		var lines = Ranked
 			.Select(x => $"{x.Name,-22}{x.Result.FinalInvestment,18:C}{x.Result.Xirr,10:N1}{x.Result.YearlyReturnPercent,10:N1}{x.Result.MaxDrawdownPercent,10:N1}{x.Result.TotalTradeCount,8}")
 			.Prepend($"{"Strategy",-22}{"Final value",18}{"XIRR %",10}{"Yearly %",10}{"Max DD %",10}{"Trades",8}");
 

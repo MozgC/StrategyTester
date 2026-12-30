@@ -33,6 +33,33 @@ public class HulbertNasdaqSentimentStrategyTests
 	}
 
 	[Test]
+	public void Run_CountsSignalsCloseTogetherAsOneEpisode()
+	{
+		// signals on days 0, 1 and 22 (21 days apart) make one episode, day 44 (22 days later) starts another
+		var values = Enumerable.Range(0, 50).Select(i => i is 0 or 1 or 22 or 44 ? -30m : 0m).ToArray();
+		var prices = Enumerable.Repeat(10m, 50).ToArray();
+		var strategy = new HulbertNasdaqSentimentStrategy("X", Sentiment(values), -20);
+
+		strategy.Run(Daily(prices), true, 100, 100);
+		Assert.That(strategy.BuyEpisodes, Is.EqualTo(2));
+
+		strategy.Run(Daily(prices), true, 100, 100); // counted afresh on every run
+		Assert.That(strategy.BuyEpisodes, Is.EqualTo(2));
+	}
+
+	[TestCase(2, false)]
+	[TestCase(3, true)]
+	public void InSampleFilter_NeedsThreeEpisodes(int episodes, bool passes)
+	{
+		var values = Enumerable.Range(0, 100).Select(i => i % 30 == 0 && i / 30 < episodes ? -30m : 0m).ToArray();
+		var sentiment = Sentiment(values);
+
+		var report = Run(sentiment, -20, null, Enumerable.Repeat(10m, 100).ToArray());
+
+		Assert.That(HulbertNasdaqSentimentStrategy.WalkForwardSetup(sentiment).InSampleFilter(report), Is.EqualTo(passes));
+	}
+
+	[Test]
 	public void Run_BuysTheDayAfterTheSignal()
 	{
 		var report = Run(Sentiment(50, -30, 50, 50), -20, null, 10, 10, 20, 40);

@@ -5,7 +5,7 @@ namespace StrategyTester
 	partial class Program
 	{
 		// ======== Choose what to test ========
-		private const  string           Security = "QQQ";
+		private const  string           Security = "SOXL";
 		private static WalkForwardSetup Setup    => MACrossOverStrategy.WalkForwardSetup;  // or BuyWhenDownStrategy.WalkForwardSetup
 		//private static WalkForwardSetup Setup    => BuyWhenDownStrategy.WalkForwardSetup;
 
@@ -14,7 +14,7 @@ namespace StrategyTester
 		private static WalkForwardSetup[] SetupsToCompare => [
 			DcaStrategy.WalkForwardSetup, 
 			BuyWhenDownStrategy.WalkForwardSetup, 
-			//MACrossOverStrategy.WalkForwardSetup,
+			MACrossOverStrategy.WalkForwardSetup,
 			..HulbertSetups
 		];
 

@@ -131,11 +131,12 @@ namespace StrategyTester
 			plot.Axes.SetLimitsY(limits.Bottom, limits.Top + (limits.Top - limits.Bottom) * headroom);
 
 			var colors = curves.Select(x => x.Color).ToList();
-			var table  = AddTable(plot, comparison.ToTable().Split(Environment.NewLine), colors);
+			var ranked = comparison.Ranked.Select(x => comparison.Strategies.ToList().IndexOf(x)).ToList(); // strategy index of every table row
+			var table  = AddTable(plot, comparison.ToTable().Split(Environment.NewLine), ranked.Select(i => colors[i]).ToList());
 
 			using var form = FormsPlotViewer.CreateForm(plot, $"{comparison.Settings.Ticker} strategy comparison", 1400, 800); // wide enough for the legend and the table side by side
 
-			AddParameterTooltips(form, table, comparison, colors);
+			AddParameterTooltips(form, table, ranked, comparison, colors);
 			form.ShowDialog();
 		}
 
@@ -173,7 +174,7 @@ namespace StrategyTester
 		}
 
 		/// <summary>Hovering over a strategy in the legend or in the table shows the parameters it used in every period.</summary>
-		private static void AddParameterTooltips(Form form, ScottPlot.Plottables.Annotation table, ComparisonResult comparison, IReadOnlyList<ScottPlot.Color> colors)
+		private static void AddParameterTooltips(Form form, ScottPlot.Plottables.Annotation table, IReadOnlyList<int> tableRows, ComparisonResult comparison, IReadOnlyList<ScottPlot.Color> colors)
 		{
 			var formsPlot = form.Controls.OfType<FormsPlot>().Single();
 			var texts     = comparison.Strategies.Select(x => x.Name + Environment.NewLine + Environment.NewLine + x.Result.ParametersTable()).ToList();
@@ -197,7 +198,7 @@ namespace StrategyTester
 			{
 				var mouse = new ScottPlot.Pixel(e.X, e.Y);
 
-				if (ComparisonHitTest.StrategyAt(formsPlot.Plot, table, comparison.Strategies.Count, mouse) is not { } i)
+				if (ComparisonHitTest.StrategyAt(formsPlot.Plot, table, tableRows, mouse) is not { } i)
 				{
 					tooltip.Visible = false;
 					return;

@@ -108,7 +108,9 @@ Only strategies with a walk-forward setup can be used in the walk-forward and co
 The [HNNSI](https://hulbertratings.com/nasdaq-sentiment/) is the average Nasdaq exposure recommended by short-term market timers,
 read as a contrarian signal. The strategy invests all cash while the index is below the buy level, and optionally sells
 everything while it's above the sell level. It acts on the previous day's value, because the index is published after the close.
-The optimizer tries buy levels of -70..20% and sell levels of 30..90% or never selling.
+The optimizer tries buy levels of -70..-16% and sell levels of 65..94% or never selling, in steps of 1.
+It only picks a buy level that came up at least 3 separate times in the in-sample window (signals less than a month apart
+count as one), so that a single lucky dip can't decide the parameters.
 
 The data needs a paid subscription and is not in the repository. Save the CSV as `StrategyTester/Data/NasdaqSentiment.csv`;
 without it the strategy is skipped.
