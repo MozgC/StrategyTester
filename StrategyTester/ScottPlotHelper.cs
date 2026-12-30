@@ -106,12 +106,13 @@ namespace StrategyTester
 			FormsPlotViewer.Launch(plot, $"{security} HeatMap");
 		}
 
+		private const int ComparisonFontSize = 20; // legend and table
+
 		public static void DrawComparison(ComparisonResult comparison)
 		{
 			var plot = new ScottPlot.Plot();
 
-			foreach (var (name, result) in comparison.Strategies)
-				AddCurve(plot, name, result.DailyValues);
+			var curves = comparison.Strategies.Select(x => AddCurve(plot, x.Name, x.Result.DailyValues)).ToList();
 
 			var invested = AddCurve(plot, "Total invested", comparison.TotalInvested);
 			invested.Color       = ScottPlot.Colors.Gray;
@@ -121,9 +122,45 @@ namespace StrategyTester
 			plot.Title($"{comparison.Settings.Ticker}, out-of-sample");
 			plot.YLabel("Account value, $");
 			plot.ShowLegend(ScottPlot.Alignment.UpperLeft);
+			plot.Legend.FontSize = ComparisonFontSize;
 			plot.Axes.AutoScale();
 
-			FormsPlotViewer.Launch(plot, $"{comparison.Settings.Ticker} strategy comparison");
+			// Extra room above the curves, so that the table and the legend don't cover them
+			var limits   = plot.Axes.GetLimits();
+			var headroom = 0.1 + 0.05 * (comparison.Strategies.Count + 1);
+			plot.Axes.SetLimitsY(limits.Bottom, limits.Top + (limits.Top - limits.Bottom) * headroom);
+
+			AddTable(plot, comparison.ToTable().Split(Environment.NewLine), curves.Select(x => x.Color).ToList());
+
+			FormsPlotViewer.Launch(plot, $"{comparison.Settings.Ticker} strategy comparison", 1400, 800); // wide enough for the legend and the table side by side
+		}
+
+		// An annotation has one text color, so the box with the header is drawn first and then every row on top of it.
+		// All of them have the same lines, blank except for their own, which makes them the same size and keeps the rows in place.
+		private static void AddTable(ScottPlot.Plot plot, string[] lines, IReadOnlyList<ScottPlot.Color> rowColors)
+		{
+			var blank = new string(' ', lines[0].Length);
+
+			for (int i = 0; i < lines.Length; i++)
+			{
+				var text  = string.Join("\n", lines.Select((line, j) => i == j ? line : blank));
+				var label = plot.Add.Annotation(text, ScottPlot.Alignment.UpperRight);
+
+				label.LabelFontName = ScottPlot.Fonts.Monospace; // keeps the columns aligned
+				label.LabelFontSize = ComparisonFontSize;
+
+				if (i == 0)
+				{
+					label.LabelBackgroundColor = ScottPlot.Colors.White;
+				}
+				else
+				{
+					label.LabelFontColor       = rowColors[i - 1];
+					label.LabelBackgroundColor = ScottPlot.Colors.Transparent;
+					label.LabelBorderColor     = ScottPlot.Colors.Transparent;
+					label.LabelShadowColor     = ScottPlot.Colors.Transparent;
+				}
+			}
 		}
 
 		private static ScottPlot.Plottables.Scatter AddCurve(ScottPlot.Plot plot, string name, IReadOnlyList<(DateTime date, decimal value)> values)

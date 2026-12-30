@@ -5,16 +5,20 @@ namespace StrategyTester
 	partial class Program
 	{
 		// ======== Choose what to test ========
-		private const  string           Security = "USD";
+		private const  string           Security = "QQQ";
 		private static WalkForwardSetup Setup    => MACrossOverStrategy.WalkForwardSetup;  // or BuyWhenDownStrategy.WalkForwardSetup
 		//private static WalkForwardSetup Setup    => BuyWhenDownStrategy.WalkForwardSetup;
 
 		// true = compare the strategies below instead of testing the single Setup above
 		private static readonly bool CompareStrategies = true;
-		private static WalkForwardSetup[] SetupsToCompare => [DcaStrategy.WalkForwardSetup, BuyWhenDownStrategy.WalkForwardSetup];
+		private static WalkForwardSetup[] SetupsToCompare => [
+			DcaStrategy.WalkForwardSetup, 
+			BuyWhenDownStrategy.WalkForwardSetup, 
+			//MACrossOverStrategy.WalkForwardSetup
+		];
 
 		private const decimal InitialInvestment  = 1000;
-		private const decimal AmountEachMonth    = 0;
+		private const decimal AmountEachMonth    = 1000;
 		private const decimal AnnualInterestRate = 0; // percent a year earned on cash, 5 = 5%
 		// =====================================
 
@@ -121,10 +125,7 @@ namespace StrategyTester
 			var reports = comparison.Strategies[0].Result.OOSRunReports;
 
 			Console.WriteLine(Environment.NewLine + $"Out-of-sample {reports[0].StartDate:yyyy-MM-dd} - {reports.Last().EndDate:yyyy-MM-dd}, total invested {comparison.TotalInvested[^1].Value:C}" + Environment.NewLine);
-			Console.WriteLine($"{"Strategy",-22}{"Final value",18}{"XIRR %",10}{"Yearly %",10}{"Max DD %",10}{"Trades",8}");
-
-			foreach (var (name, result) in comparison.Strategies)
-				Console.WriteLine($"{name,-22}{result.FinalInvestment,18:C}{result.Xirr,10:N1}{result.YearlyReturnPercent,10:N1}{result.MaxDrawdownPercent,10:N1}{result.TotalTradeCount,8}");
+			Console.WriteLine(comparison.ToTable());
 		}
 
 		private static WalkForwardResult RunWalkForward(WalkForwardSetup setup, string ticker, decimal initialInvestment, decimal amountEachMonth, IList<StockPrice> dataPoints)

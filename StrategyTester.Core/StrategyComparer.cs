@@ -18,6 +18,16 @@ public record ComparedStrategy(string Name, WalkForwardResult Result);
 
 public record ComparisonResult(ComparisonSettings Settings, IReadOnlyList<ComparedStrategy> Strategies)
 {
+	/// <summary>The summary table as fixed-width text: a header and one line per strategy.</summary>
+	public string ToTable()
+	{
+		var lines = Strategies
+			.Select(x => $"{x.Name,-22}{x.Result.FinalInvestment,18:C}{x.Result.Xirr,10:N1}{x.Result.YearlyReturnPercent,10:N1}{x.Result.MaxDrawdownPercent,10:N1}{x.Result.TotalTradeCount,8}")
+			.Prepend($"{"Strategy",-22}{"Final value",18}{"XIRR %",10}{"Yearly %",10}{"Max DD %",10}{"Trades",8}");
+
+		return string.Join(Environment.NewLine, lines);
+	}
+
 	/// <summary>Initial investment plus the deposits made so far, for every out-of-sample day. The same for all strategies.</summary>
 	public IReadOnlyList<(DateTime Date, decimal Value)> TotalInvested
 	{

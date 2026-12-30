@@ -134,6 +134,13 @@ public class ComparisonTests
 		Assert.That(down.TotalInvested,                        Is.EqualTo(dca.TotalInvested));
 		Assert.That(comparison.TotalInvested[^1].Value,        Is.EqualTo(dca.TotalInvested));
 		Assert.That(dca.DailyValues[^1].Value,                 Is.EqualTo(dca.FinalInvestment));
+
+		var table = comparison.ToTable().Split(Environment.NewLine);
+
+		Assert.That(table,    Has.Length.EqualTo(3));
+		Assert.That(table[0], Does.StartWith("Strategy").And.EndWith("Trades"));
+		Assert.That(table[1], Does.StartWith("DCA").And.Contain($"{dca.FinalInvestment:C}"));
+		Assert.That(table[2], Does.StartWith("Buy when down").And.EndWith($"{down.TotalTradeCount}"));
 	}
 
 	[Test]
