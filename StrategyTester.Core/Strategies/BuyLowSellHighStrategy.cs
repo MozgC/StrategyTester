@@ -31,7 +31,7 @@ public class BuyLowSellHighStrategy : StrategyBase
 
 	protected override bool ShouldEnter()
 	{
-		if (Shares > 0 || _currentIndex == 0)
+		if (Shares > 0 || _currentIndex == StartIndex)
 			return false;
 
 		var (min, max) = StrategyHelpers.GetMinAndMaxPriceForPeriod(DataPoints, _currentIndex, _periodInDays);

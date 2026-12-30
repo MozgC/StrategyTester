@@ -106,6 +106,35 @@ namespace StrategyTester
 			FormsPlotViewer.Launch(plot, $"{security} HeatMap");
 		}
 
+		public static void DrawComparison(ComparisonResult comparison)
+		{
+			var plot = new ScottPlot.Plot();
+
+			foreach (var (name, result) in comparison.Strategies)
+				AddCurve(plot, name, result.DailyValues);
+
+			var invested = AddCurve(plot, "Total invested", comparison.TotalInvested);
+			invested.Color       = ScottPlot.Colors.Gray;
+			invested.LinePattern = ScottPlot.LinePattern.Dashed;
+
+			plot.Axes.DateTimeTicksBottom();
+			plot.Title($"{comparison.Settings.Ticker}, out-of-sample");
+			plot.YLabel("Account value, $");
+			plot.ShowLegend(ScottPlot.Alignment.UpperLeft);
+			plot.Axes.AutoScale();
+
+			FormsPlotViewer.Launch(plot, $"{comparison.Settings.Ticker} strategy comparison");
+		}
+
+		private static ScottPlot.Plottables.Scatter AddCurve(ScottPlot.Plot plot, string name, IReadOnlyList<(DateTime date, decimal value)> values)
+		{
+			var curve = plot.Add.ScatterLine(values.Select(x => x.date).ToArray(), values.Select(x => (double)x.value).ToArray());
+			curve.LegendText = name;
+			curve.LineWidth  = 2;
+
+			return curve;
+		}
+
 		public static void DrawEquityCurve(string ticker, decimal percentOfPassedOosRuns, IList<(DateTime date, decimal equity)> equityCurve)
 		{
 			// Extract DateTime[] and double[] (ScottPlot works best with arrays for performance)

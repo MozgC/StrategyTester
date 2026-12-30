@@ -38,13 +38,17 @@ public static class MonteCarloTester
 
 			var dps = dataPoints.SkipWhile(x => x.Date < oosRunReport.StartDate).TakeWhile(x => x.Date <= oosRunReport.EndDate).ToList();
 
+			// Only the run's own days are shuffled; the warm-up history before them stays as it was
+			var warmUp = oosRunReport.DataPoints.Take(oosRunReport.StartIndex).ToList();
+
 			var x = GenerateMonteCarloShuffles(dps, monteCarloSimulations).ToList();
 
 			ParallelExtensions.RunInParallel(x, shuffledDataPoints =>
 			{
 				var s           = oosRunReport.Strategy.ShallowClone();
-				var mcRunReport = s.Run(shuffledDataPoints, false, oosRunReport.InitialInvestment, oosRunReport.InitialCash, oosRunReport.InitialShares, oosRunReport.InitialShares > 0? prevReport?.LastBuy : null, oosRunReport.InitialCostBasis,
-					oosRunReport.IsContinuation, oosRunReport.InitialState);
+				var mcRunReport = s.Run([..warmUp, ..shuffledDataPoints], false, oosRunReport.InitialInvestment, oosRunReport.InitialCash, oosRunReport.InitialShares, oosRunReport.InitialShares > 0? prevReport?.LastBuy : null, oosRunReport.InitialCostBasis,
+					oosRunReport.IsContinuation, oosRunReport.InitialState,
+					warmUp.Count, oosRunReport.AnnualInterestRate);
 
 				lock (results)
 				{

@@ -22,7 +22,8 @@ namespace StrategyTester
 			int                    inSampleMonths, 
 			int                    outOfSampleMonths, 
 			Func<RunReport, bool>  iisFilter,
-			Func<RunReport, bool>? oosFilter = null)
+			Func<RunReport, bool>? oosFilter = null,
+			decimal                annualInterestRate = 0)
 		{
 			var equityCurve                 = new List<(DateTime, decimal)>();
 			List<RunReport> oosReports      = new ();
@@ -50,6 +51,8 @@ namespace StrategyTester
 					$"({inSampleMonths} in-sample + {outOfSampleMonths} out-of-sample), got {months} ({range}).", nameof(allData));
 			}
 
+			var history = allData.OrderBy(x => x.Date).ToList();
+
 			foreach (var inSampleAndOutSampleData in windows)
 			{
 				if (equityCurve.Count == 0)
@@ -57,15 +60,20 @@ namespace StrategyTester
 				
 				Console.WriteLine(Environment.NewLine + $"Optimization from {inSampleAndOutSampleData.InSample[0].Date:yyyy-MM} till {inSampleAndOutSampleData.InSample.Last().Date:yyyy-MM}...");
 				
-				var (bestStrategy, _) = FindBestStrategyOnInSample(inSampleAndOutSampleData.InSample, iisFilter, heatMap, startingInvestment);
+				// All the earlier prices come along with each window, so that indicators are warmed up from its first day
+				var (inSample,    inSampleStart) = WithHistory(history, inSampleAndOutSampleData.InSample);
+				var (outOfSample, oosStart)      = WithHistory(history, inSampleAndOutSampleData.OutOfSample);
+
+				var (bestStrategy, _) = FindBestStrategyOnInSample(inSample, iisFilter, heatMap, startingInvestment, inSampleStart, annualInterestRate);
 
 				if (bestStrategy == null)
 					throw new Exception("No best strategy has been found, most likely all results failed the InSample filter.");
 				
 				Console.WriteLine($"Best strategy: {bestStrategy.ParametersDescription}");
 
-				var oosRunReport  = bestStrategy.Run(inSampleAndOutSampleData.OutOfSample, firstOosRun, initialInvestment, initialCash, initialShares, lastBuy, initialCostBasis,
-					isContinuation: !firstOosRun, initialState: initialState);
+				var oosRunReport  = bestStrategy.Run(outOfSample, firstOosRun, initialInvestment, initialCash, initialShares, lastBuy, initialCostBasis,
+					isContinuation: !firstOosRun, initialState: initialState,
+					startIndex: oosStart, annualInterestRate: annualInterestRate);
 
 				bool passedOOSFilter = oosFilter == null || oosFilter(oosRunReport);
 				
@@ -90,6 +98,14 @@ namespace StrategyTester
 			return new WalkForwardResult(oosReports, equityCurve, heatMap, ooSRunsPassedOOSFilterCount);
 		}
 		
+		// The list is built once per window and shared by all the strategies, so they also share the cached indicators
+		private static (List<StockPrice> dataPoints, int startIndex) WithHistory(List<StockPrice> history, IList<StockPrice> window)
+		{
+			int startIndex = history.IndexOf(window[0]);
+
+			return (history.GetRange(0, startIndex + window.Count), startIndex);
+		}
+
 		public class InSampleAndOutSampleData
 		{
 			public IList<StockPrice> InSample    { get; }
@@ -150,7 +166,9 @@ namespace StrategyTester
 			IList<StockPrice> inSample,
 			Func<RunReport, bool> iisFilter,
 			ConcurrentDictionary<(decimal x, decimal y), List<decimal>> heatmap,
-			decimal initialInvestment = 1000) // matters when the strategies take monthly deposits
+			decimal initialInvestment  = 1000, // matters when the strategies take monthly deposits
+			int     startIndex         = 0,
+			decimal annualInterestRate = 0)
 		{
 			RunReport? bestRunReport = null;
 			StrategyBase?  bestStrategy  = null;
@@ -162,7 +180,7 @@ namespace StrategyTester
 				1, // 1 thread for testing
 				strategy =>
 				{
-					var runReport = strategy.Run(inSample, true, initialInvestment, initialInvestment);
+					var runReport = strategy.Run(inSample, true, initialInvestment, initialInvestment, startIndex: startIndex, annualInterestRate: annualInterestRate);
 
 					if (!iisFilter(runReport))
 						return;

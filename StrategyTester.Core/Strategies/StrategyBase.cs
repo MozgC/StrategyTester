@@ -37,6 +37,12 @@
 		/// <summary>Cash deposited today; it's already included in Cash.</summary>
 		protected decimal     DepositedToday;
 
+		/// <summary>Interest earned on the cash since the previous day; it's already included in Cash.</summary>
+		protected decimal     InterestToday;
+
+		/// <summary>Index of the first day of the run in DataPoints. Earlier points are history, for indicator warm-up only.</summary>
+		protected int         StartIndex;
+
 		private List<(DateTime Date, decimal Amount)> _deposits = new();
 
 		// Time-weighted return: growth of the segments closed by earlier deposits, and the value the current segment started with
@@ -108,7 +114,7 @@
 			InitialInvestment = initialInvestment;
 			Shares            = initialShares;
 			LastBuy           = lastBuy;
-			CostBasis         = initialCostBasis ?? initialShares * (lastBuy ?? dataPoints[0]).ClosingPrice;
+			CostBasis         = initialCostBasis ?? initialShares * (lastBuy ?? dataPoints[StartIndex]).ClosingPrice;
 
 			Cash               = InitialCash;
 			Peak               = InitialInvestment;
@@ -119,6 +125,7 @@
 			GrossLoss          = 0;
 			IsMonthStart       = false;
 			DepositedToday     = 0;
+			InterestToday      = 0;
 			_deposits          = new();
 			_growth            = 1;
 			_segmentStartValue = InitialInvestment;
@@ -127,8 +134,8 @@
 
 			if (Cash > 0 && buyOnFirstDay && BuysOnFirstDay)
 			{
-				Debug = StrategyHelpers.GetBuyingSharesAtForString(DataPoints[0], Cash);
-				AddShares(DataPoints[0], Cash); // not counted as a trade
+				Debug = StrategyHelpers.GetBuyingSharesAtForString(DataPoints[StartIndex], Cash);
+				AddShares(DataPoints[StartIndex], Cash); // not counted as a trade
 			}
 		}
 
@@ -158,10 +165,18 @@
 			StockPrice?       lastBuy           = null,
 			decimal?          initialCostBasis  = null, // default: initialShares bought at lastBuy's price (or the first price)
 			bool              isContinuation    = false, // the same account as a previous run, so the first data point gets the monthly deposit
-			object?           initialState      = null)
+			object?           initialState      = null,
+			int               startIndex        = 0, // days before it are only history for indicators; the run starts here
+			decimal           annualInterestRate = 0) // percent a year earned on cash, 5 = 5%
 		{
 			ArgumentOutOfRangeException.ThrowIfNegative(initialInvestment);
 			ArgumentOutOfRangeException.ThrowIfNegative(initialCash);
+
+			ArgumentOutOfRangeException.ThrowIfNegative(annualInterestRate);
+			ArgumentOutOfRangeException.ThrowIfNegative(startIndex);
+			ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(startIndex, dataPoints.Count);
+
+			StartIndex = startIndex;
 
 			Initialize(dataPoints, buyOnFirstDay, initialInvestment, initialCash, initialShares, lastBuy, initialCostBasis);
 
@@ -170,9 +185,17 @@
 
 			decimal initialCostBasisUsed = CostBasis;
 
-			for (int i = 0; i < DataPoints.Count; i++)
+			var dailyValues = new List<(DateTime Date, decimal Value)>(DataPoints.Count - StartIndex);
+
+			for (int i = StartIndex; i < DataPoints.Count; i++)
 			{
 				var dp = DataPoints[i];
+
+				// A continued account also earns interest for the days since the previous run's last day
+				InterestToday = i > StartIndex || (isContinuation && i > 0)
+					? CalcInterest(Cash, annualInterestRate, DataPoints[i - 1].Date, dp.Date)
+					: 0;
+				Cash += InterestToday;
 
 				decimal currentInvestment = Cash + Shares * dp.ClosingPrice;
 
@@ -185,30 +208,15 @@
 					MaxDrawdownPercent = currentDrawdownFromPeak;
 
 				// Deposits arrive before the strategy makes today's decision
-				IsMonthStart   = i == 0 ? isContinuation : !IsSameMonth(DataPoints[i - 1].Date, dp.Date);
+				IsMonthStart   = i == StartIndex ? isContinuation : !IsSameMonth(DataPoints[i - 1].Date, dp.Date);
 				DepositedToday = IsMonthStart ? AmountEachMonth : 0;
 
 				if (DepositedToday > 0)
 					Deposit(dp.Date, currentInvestment);
 
-				if (!CalcDailyParametersAndDecideIfCanBuyOrSell(i))
-					continue;
+				Trade(i, dp);
 
-				if (Cash > 0 && EffectiveShouldEnter())
-				{
-					decimal amount = Math.Min(GetAmountToBuy(), Cash);
-
-					if (amount > 0)
-					{
-						Buy(dp, amount);
-						continue;
-					}
-				}
-
-				if (Shares > 0 && !BoughtToday(dp) && !IsInHoldingPeriod(dp) && EffectiveShouldExit())
-				{
-					Sell(dp);
-				}
+				dailyValues.Add((dp.Date, Cash + Shares * dp.ClosingPrice));
 			}
 
 			var lastPrice = DataPoints.Last().ClosingPrice;
@@ -218,25 +226,32 @@
 			// Time-weighted: what 1 unit of money became, regardless of how much was deposited and when
 			decimal profitRatio = _segmentStartValue > 0 ? _growth * FinalInvestment / _segmentStartValue : 1;
 
-			var avgPercent = Helpers.GetAvgPercentPerYear(1, profitRatio, Helpers.GetYears(DataPoints));
+			DateTime startDate = DataPoints[StartIndex].Date;
+			DateTime endDate   = DataPoints.Last().Date;
+
+			var avgPercent = Helpers.GetAvgPercentPerYear(1, profitRatio, (endDate - startDate).TotalDays / 365);
 			Debug += $"Avg year %: {avgPercent:N}";
 
 			decimal profitFactor = GrossLoss == 0 ? 9999m : GrossProfit / GrossLoss;
 
+			// Only the return above the interest rate counts, so just sitting in cash scores 0
+			double excessPercent = avgPercent - (double)annualInterestRate;
+			double noExcess      = annualInterestRate > 0 ? 0.0001 : 0; // rounding noise of compounding day by day
+
 			var returnToDrawdownRatio = MaxDrawdownPercent <= 0.0001m  // treat near-zero as zero
-				? avgPercent > 0
+				? excessPercent > noExcess
 					? 9999m
 					: 0m
-				: (decimal) Math.Min(avgPercent, 1e20) / MaxDrawdownPercent; // very short runs annualize to huge numbers
+				: (decimal) Math.Min(excessPercent, 1e20) / MaxDrawdownPercent; // very short runs annualize to huge numbers
 
-			decimal years = (decimal) (DataPoints.Last().Date - DataPoints[0].Date).TotalDays / 365;
+			decimal years = (decimal) (endDate - startDate).TotalDays / 365;
 
 			var runReport = new RunReport(
 				this,
 				Name,
 				Description,
-				DataPoints[0].Date,
-				DataPoints.Last().Date,
+				startDate,
+				endDate,
 				initialInvestment,
 				initialCash,
 				initialShares,
@@ -258,11 +273,41 @@
 			runReport.IsContinuation   = isContinuation;
 			runReport.InitialState     = initialState;
 			runReport.FinalState       = CaptureState();
+			runReport.DailyValues      = dailyValues;
+			runReport.DataPoints       = DataPoints;
+			runReport.StartIndex       = StartIndex;
+			runReport.AnnualInterestRate = annualInterestRate;
 
 			runReport.SetHeatmapKeyAndValue(GetHeatmapKey(), GetHeatmapValue()(runReport));
 
 			return runReport;
 		}
+
+		private void Trade(int currentIndex, StockPrice dp)
+		{
+			if (!CalcDailyParametersAndDecideIfCanBuyOrSell(currentIndex))
+				return;
+
+			if (Cash > 0 && EffectiveShouldEnter())
+			{
+				decimal amount = Math.Min(GetAmountToBuy(), Cash);
+
+				if (amount > 0)
+				{
+					Buy(dp, amount);
+					return;
+				}
+			}
+
+			if (Shares > 0 && !BoughtToday(dp) && !IsInHoldingPeriod(dp) && EffectiveShouldExit())
+				Sell(dp);
+		}
+
+		// Effective annual rate, compounded over calendar days
+		private static decimal CalcInterest(decimal cash, decimal annualInterestRate, DateTime from, DateTime to) =>
+			annualInterestRate == 0 || cash == 0
+				? 0
+				: cash * ((decimal)Math.Pow(1 + (double)annualInterestRate / 100, (to - from).TotalDays / 365) - 1);
 
 		private static bool IsSameMonth(DateTime a, DateTime b) => a.Year == b.Year && a.Month == b.Month;
 

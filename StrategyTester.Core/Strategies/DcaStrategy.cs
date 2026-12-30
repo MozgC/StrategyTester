@@ -17,4 +17,12 @@ public class DcaStrategy : StrategyBase
 	protected override bool ShouldEnter() => IsMonthStart;
 
 	protected override bool ShouldExit() => false;
+
+	/// <summary>DCA has no parameters to optimize, so its grid has one entry.</summary>
+	public static WalkForwardSetup WalkForwardSetup => new(
+		StrategyName:       "DCA",
+		GenerateStrategies: (ticker, amountEachMonth) => [new DcaStrategy(ticker, amountEachMonth)],
+		InSampleFilter:     _ => true,
+		OutOfSampleFilter:  r => r.FinalProfitRatio > 1,
+		IsLastBetter:       x => x.last.FinalInvestment > x.best.FinalInvestment);
 }

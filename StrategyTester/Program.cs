@@ -8,6 +8,14 @@ namespace StrategyTester
 		private const  string           Security = "USD";
 		private static WalkForwardSetup Setup    => MACrossOverStrategy.WalkForwardSetup;  // or BuyWhenDownStrategy.WalkForwardSetup
 		//private static WalkForwardSetup Setup    => BuyWhenDownStrategy.WalkForwardSetup;
+
+		// true = compare the strategies below instead of testing the single Setup above
+		private static readonly bool CompareStrategies = true;
+		private static WalkForwardSetup[] SetupsToCompare => [DcaStrategy.WalkForwardSetup, BuyWhenDownStrategy.WalkForwardSetup];
+
+		private const decimal InitialInvestment  = 1000;
+		private const decimal AmountEachMonth    = 0;
+		private const decimal AnnualInterestRate = 0; // percent a year earned on cash, 5 = 5%
 		// =====================================
 
 		private const int                  _holdingPeriodDays = 30; // used by Program.OldAndDirty.cs
@@ -23,11 +31,12 @@ namespace StrategyTester
 			var    setup    = Setup;
 
 			Console.WriteLine("Security: " + security);
-			Console.WriteLine("Strategy: " + setup.StrategyName);
-			decimal initialInvestment = 1000;
+			Console.WriteLine("Strategy: " + (CompareStrategies ? string.Join(" vs ", SetupsToCompare.Select(x => x.StrategyName)) : setup.StrategyName));
+			decimal initialInvestment  = InitialInvestment;
 			Console.WriteLine($"Initial investment: {initialInvestment:C}");
-			decimal amountEachMonth = 0;
+			decimal amountEachMonth    = AmountEachMonth;
 			Console.WriteLine($"Amount each month: {amountEachMonth:C}");
+			Console.WriteLine($"Interest on cash: {AnnualInterestRate}% a year");
 
 			_client = new YahooFinanceProvider();
 			var dataPoints = _client.GetLast10YearsOfPrices(security);
@@ -37,6 +46,19 @@ namespace StrategyTester
 			DateTime? toDate = new DateTime(2029, 1, 1);
 
 			dataPoints = dataPoints.SkipWhile(dp => dp.Date < fromDate).Where(dp => dp.Date < toDate).ToList();
+
+			if (CompareStrategies)
+			{
+				var comparison = StrategyComparer.Compare(
+					new ComparisonSettings(security, dataPoints, initialInvestment, amountEachMonth, AnnualInterestRate),
+					SetupsToCompare);
+
+				PrintComparison(comparison);
+				ScottPlotHelper.DrawComparison(comparison);
+
+				Console.Read();
+				return;
+			}
 
 			var walkForwardResult = RunWalkForward(setup, security, initialInvestment, amountEachMonth, dataPoints);
 			
@@ -48,13 +70,15 @@ namespace StrategyTester
 				: new BuyAndHoldStrategy(security);
 
 			Console.WriteLine(Environment.NewLine + $"{benchmark.Name}:");
-			var benchmarkReport = benchmark.Run(dataPoints.SkipWhile(x => x.Date <= walkForwardResult.OOSRunReports[0].StartDate).ToList(), true, initialInvestment, initialInvestment);
+			var benchmarkReport = benchmark.Run(dataPoints.SkipWhile(x => x.Date <= walkForwardResult.OOSRunReports[0].StartDate).ToList(), true, initialInvestment, initialInvestment,
+				annualInterestRate: AnnualInterestRate);
 			Console.WriteLine($"{benchmarkReport.FinalInvestment:C}, XIRR %: {benchmarkReport.Xirr:N}");
 
 			Console.WriteLine(Environment.NewLine + "Starting monkey tests..." + Environment.NewLine);
 			
 			var monkeyTester = new MonkeyTester();
-			var monkeyTestResults = monkeyTester.Run(dataPoints.SkipWhile(x => x.Date < walkForwardResult.OOSRunReports[0].StartDate).ToList(), walkForwardResult.OOSRunReports.Last().Strategy, initialInvestment);
+			int oosStartIndex = dataPoints.TakeWhile(x => x.Date < walkForwardResult.OOSRunReports[0].StartDate).Count();
+			var monkeyTestResults = monkeyTester.Run(dataPoints, walkForwardResult.OOSRunReports.Last().Strategy, initialInvestment, oosStartIndex, AnnualInterestRate);
 			
 			Console.WriteLine("Monkey test results:" + Environment.NewLine);
 			Console.WriteLine($"90% of monkey tests with random entry returned below {monkeyTestResults.RandomEnter90PercentFinalInvestment:C}");
@@ -92,6 +116,17 @@ namespace StrategyTester
 			Console.Read();
 		}
 
+		private static void PrintComparison(ComparisonResult comparison)
+		{
+			var reports = comparison.Strategies[0].Result.OOSRunReports;
+
+			Console.WriteLine(Environment.NewLine + $"Out-of-sample {reports[0].StartDate:yyyy-MM-dd} - {reports.Last().EndDate:yyyy-MM-dd}, total invested {comparison.TotalInvested[^1].Value:C}" + Environment.NewLine);
+			Console.WriteLine($"{"Strategy",-22}{"Final value",18}{"XIRR %",10}{"Yearly %",10}{"Max DD %",10}{"Trades",8}");
+
+			foreach (var (name, result) in comparison.Strategies)
+				Console.WriteLine($"{name,-22}{result.FinalInvestment,18:C}{result.Xirr,10:N1}{result.YearlyReturnPercent,10:N1}{result.MaxDrawdownPercent,10:N1}{result.TotalTradeCount,8}");
+		}
+
 		private static WalkForwardResult RunWalkForward(WalkForwardSetup setup, string ticker, decimal initialInvestment, decimal amountEachMonth, IList<StockPrice> dataPoints)
 		{
 			var walkForwardTester = new WalkForwardTester(() => setup.GenerateStrategies(ticker, amountEachMonth), setup.IsLastBetter);
@@ -102,7 +137,8 @@ namespace StrategyTester
 				setup.InSampleMonths, 
 				setup.OutOfSampleMonths, 
 				setup.InSampleFilter, 
-				setup.OutOfSampleFilter);
+				setup.OutOfSampleFilter,
+				AnnualInterestRate);
 		}
 	}
 }

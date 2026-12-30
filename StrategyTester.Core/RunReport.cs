@@ -75,6 +75,14 @@
 		public object? InitialState;
 		public object? FinalState;
 
+		/// <summary>Account value (cash + shares) at the end of every day of the run.</summary>
+		public IReadOnlyList<(DateTime Date, decimal Value)> DailyValues = [];
+
+		// What the run was given: the prices (the run starts at StartIndex, earlier ones are warm-up history) and the interest rate
+		public IList<StockPrice> DataPoints = [];
+		public int               StartIndex;
+		public decimal           AnnualInterestRate;
+
 		public decimal TotalDeposited => Deposits.Sum(x => x.Amount);
 
 		/// <summary>Starting value plus deposits: what was put into the account.</summary>
