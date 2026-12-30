@@ -5,11 +5,11 @@ namespace StrategyTester
 {
 	public class WalkForwardTester
 	{
-		private readonly Func<IEnumerable<Strategy>>                  _getStrategiesWithDifferentParams;
+		private readonly Func<IEnumerable<StrategyBase>>                  _getStrategiesWithDifferentParams;
 		private readonly Func<(RunReport best, RunReport last), bool> _areLastResultsBetter;
 		
 		public WalkForwardTester(
-			Func<IEnumerable<Strategy>>                  getGetStrategiesWithDifferentParamsWithDifferentParams, 
+			Func<IEnumerable<StrategyBase>>                  getGetStrategiesWithDifferentParamsWithDifferentParams, 
 			Func<(RunReport best, RunReport last), bool> areLastResultsBetter)
 		{
 			_getStrategiesWithDifferentParams  = getGetStrategiesWithDifferentParamsWithDifferentParams;
@@ -32,6 +32,8 @@ namespace StrategyTester
 			decimal initialCash             = initialInvestment;
 			StockPrice? lastBuy             = null;
 			decimal? initialCostBasis       = null;
+			object? initialState            = null;
+			decimal startingInvestment      = initialInvestment;
 			bool firstOosRun                = true;
 			
 			Console.Write(Environment.NewLine + "Beginning Walk-Forward..." + Environment.NewLine);
@@ -55,14 +57,15 @@ namespace StrategyTester
 				
 				Console.WriteLine(Environment.NewLine + $"Optimization from {inSampleAndOutSampleData.InSample[0].Date:yyyy-MM} till {inSampleAndOutSampleData.InSample.Last().Date:yyyy-MM}...");
 				
-				var (bestStrategy, _) = FindBestStrategyOnInSample(inSampleAndOutSampleData.InSample, iisFilter, heatMap);
+				var (bestStrategy, _) = FindBestStrategyOnInSample(inSampleAndOutSampleData.InSample, iisFilter, heatMap, startingInvestment);
 
 				if (bestStrategy == null)
 					throw new Exception("No best strategy has been found, most likely all results failed the InSample filter.");
 				
 				Console.WriteLine($"Best strategy: {bestStrategy.ParametersDescription}");
 
-				var oosRunReport  = bestStrategy.Run(inSampleAndOutSampleData.OutOfSample, firstOosRun, initialInvestment, initialCash, initialShares, lastBuy, initialCostBasis);
+				var oosRunReport  = bestStrategy.Run(inSampleAndOutSampleData.OutOfSample, firstOosRun, initialInvestment, initialCash, initialShares, lastBuy, initialCostBasis,
+					isContinuation: !firstOosRun, initialState: initialState);
 
 				bool passedOOSFilter = oosFilter == null || oosFilter(oosRunReport);
 				
@@ -75,6 +78,7 @@ namespace StrategyTester
 				lastBuy           = oosRunReport.LastBuy;
 				initialCostBasis  = oosRunReport.FinalCostBasis;
 				initialInvestment = oosRunReport.FinalInvestment;
+				initialState      = oosRunReport.FinalState;
 
 				oosReports .Add(oosRunReport);
 				equityCurve.Add((inSampleAndOutSampleData.OutOfSample.Last().Date, oosRunReport.FinalInvestment));
@@ -142,13 +146,14 @@ namespace StrategyTester
 			}
 		}
 
-		public (Strategy?, RunReport?) FindBestStrategyOnInSample(
+		public (StrategyBase?, RunReport?) FindBestStrategyOnInSample(
 			IList<StockPrice> inSample,
 			Func<RunReport, bool> iisFilter,
-			ConcurrentDictionary<(decimal x, decimal y), List<decimal>> heatmap)
+			ConcurrentDictionary<(decimal x, decimal y), List<decimal>> heatmap,
+			decimal initialInvestment = 1000) // matters when the strategies take monthly deposits
 		{
 			RunReport? bestRunReport = null;
-			Strategy?  bestStrategy  = null;
+			StrategyBase?  bestStrategy  = null;
 			var bestLock             = new object();
 
 			ParallelExtensions.RunInParallel(
@@ -157,7 +162,7 @@ namespace StrategyTester
 				1, // 1 thread for testing
 				strategy =>
 				{
-					var runReport = strategy.Run(inSample, true);
+					var runReport = strategy.Run(inSample, true, initialInvestment, initialInvestment);
 
 					if (!iisFilter(runReport))
 						return;

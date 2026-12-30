@@ -5,7 +5,7 @@ namespace StrategyTester;
 
 public class MonkeyTester
 {
-	public MonkeyTestResult Run(IList<StockPrice> dataPoints, Strategy strategy)
+	public MonkeyTestResult Run(IList<StockPrice> dataPoints, StrategyBase strategy, decimal initialInvestment = 1000)
 	{
 		ConcurrentBag<RunReport> randomEntryReports        = new();
 		ConcurrentBag<RunReport> randomExitReports         = new();
@@ -21,7 +21,7 @@ public class MonkeyTester
 			int x = Random.Shared.Next();
 			strat.OverrideEntryLogic(() => Random.Shared.Next() % buyOrSellEveryXDays == 0);
 
-			randomEntryReports.Add(strat.Run(dataPoints, true));
+			randomEntryReports.Add(strat.Run(dataPoints, true, initialInvestment, initialInvestment));
 		});
 		
 		strategy.OverrideEntryLogic(null);
@@ -33,7 +33,7 @@ public class MonkeyTester
 			int x = Random.Shared.Next();
 			strat.OverrideExitLogic(() => Random.Shared.Next() % buyOrSellEveryXDays == 0);
 
-			randomExitReports.Add(strat.Run(dataPoints, true));
+			randomExitReports.Add(strat.Run(dataPoints, true, initialInvestment, initialInvestment));
 		});
 		
 		ParallelExtensions.RunInParallel(Enumerable.Range(0, numberOfRuns), i =>
@@ -45,7 +45,7 @@ public class MonkeyTester
 			int y = Random.Shared.Next();
 			strat.OverrideExitLogic(() => Random.Shared.Next() % buyOrSellEveryXDays == 0);
 
-			randomEntryAndExitReports.Add(strat.Run(dataPoints, true));
+			randomEntryAndExitReports.Add(strat.Run(dataPoints, true, initialInvestment, initialInvestment));
 		});
 		
 		const int ninetyPercentRuns = (int)(numberOfRuns * 0.9m);

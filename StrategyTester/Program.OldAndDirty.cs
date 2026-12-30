@@ -18,12 +18,12 @@ namespace StrategyTester
 			//Rebalance(initialInvestment, "SPUU", "USD", new DateTime(2015, 1, 1));
 			decimal initialInvestment = 49000;
 
-			var strategies = new InvestmentStrategy[]
+			var strategies = new StrategyBase[]
 			{
-				new SaveCashInvestWhenDropStrategy(0, 1000, 45, 660),
-				//new BuyAndHoldStrategy(initialInvestment),
-				new DcaStrategy(0, 1000),
-				//new BuyLowSellHighStrategy(initialInvestment, 90, 10)
+				new SaveCashInvestWhenDropStrategy(security, 1000, 45, 660),
+				//new BuyAndHoldStrategy(security),
+				new DcaStrategy(security, 1000),
+				//new BuyLowSellHighStrategy(security, 0, 90, 10)
 			};
 
 			foreach (var investmentStrategy in strategies)
@@ -31,9 +31,9 @@ namespace StrategyTester
 				Console.WriteLine("-------------------------------------");
 				Console.WriteLine($"Strategy: {investmentStrategy.Name}");
 				Console.WriteLine($"Description: {investmentStrategy.Description}");
-				var result = investmentStrategy.Execute(dataPoints);
-				Console.WriteLine($"Result: {result.result:C0}");
-				Console.WriteLine($"Log:{Environment.NewLine}{result.log}");
+				var report = investmentStrategy.Run(dataPoints, true, initialInvestment: 0, initialCash: 0);
+				Console.WriteLine($"Result: {report.FinalInvestment:C0}, total invested: {report.TotalInvested:C0}, XIRR %: {report.Xirr:N}");
+				Console.WriteLine($"Log:{Environment.NewLine}{report.Debug}");
 			}
 
 			CheckForSharpDrops(dataPoints);
@@ -212,13 +212,13 @@ namespace StrategyTester
 
 			decimal shares = cash / dataPoints[0].ClosingPrice;
 
-			string debug = InvestmentStrategy.GetBuyingSharesAtForString(dataPoints[0], cash);
+			string debug = StrategyHelpers.GetBuyingSharesAtForString(dataPoints[0], cash);
 
-			foreach (var x in InvestmentStrategy.GetFirstBusinessDatesOfEachMonth(dataPoints, false))
+			foreach (var x in StrategyHelpers.GetFirstBusinessDatesOfEachMonth(dataPoints, false))
 			{
 				shares += amountEachMonth / x.dp.ClosingPrice;
 				total  += amountEachMonth;
-				debug += InvestmentStrategy.GetBuyingSharesAtForString(x.dp, amountEachMonth);
+				debug += StrategyHelpers.GetBuyingSharesAtForString(x.dp, amountEachMonth);
 			}
 
 			return (dataPoints.Last().ClosingPrice * shares, total, debug);
@@ -246,7 +246,7 @@ namespace StrategyTester
 			int losingTrades = 0;
 			decimal entryPrice = 0m;
 
-			string debug = InvestmentStrategy.GetBuyingSharesAtForString(dataPoints[0], cash);
+			string debug = StrategyHelpers.GetBuyingSharesAtForString(dataPoints[0], cash);
 
 			cash = 0;
 			int tradeCount = 0;

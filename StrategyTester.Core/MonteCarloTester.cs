@@ -43,7 +43,8 @@ public static class MonteCarloTester
 			ParallelExtensions.RunInParallel(x, shuffledDataPoints =>
 			{
 				var s           = oosRunReport.Strategy.ShallowClone();
-				var mcRunReport = s.Run(shuffledDataPoints, false, oosRunReport.InitialInvestment, oosRunReport.InitialCash, oosRunReport.InitialShares, oosRunReport.InitialShares > 0? prevReport?.LastBuy : null, oosRunReport.InitialCostBasis);
+				var mcRunReport = s.Run(shuffledDataPoints, false, oosRunReport.InitialInvestment, oosRunReport.InitialCash, oosRunReport.InitialShares, oosRunReport.InitialShares > 0? prevReport?.LastBuy : null, oosRunReport.InitialCostBasis,
+					oosRunReport.IsContinuation, oosRunReport.InitialState);
 
 				lock (results)
 				{

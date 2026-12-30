@@ -3,19 +3,9 @@ using System.Runtime.CompilerServices;
 
 namespace StrategyTester;
 
-public abstract class InvestmentStrategy
+/// <summary>Price series and log helpers shared by the strategies.</summary>
+public static class StrategyHelpers
 {
-	protected readonly decimal _initialInvestment;
-	public abstract string Name { get; }
-	public virtual string Description => Name;
-
-	public InvestmentStrategy(decimal initialInvestment)
-	{
-		_initialInvestment = initialInvestment;
-	}
-
-	public abstract (decimal result, string log) Execute(IList<StockPrice> dataPoints);
-
 	// Cache scoped to the data series instance (by reference): the same index/period means different things in different series.
 	// NOTE: a series must not be mutated after min/max has been calculated on it.
 	private static readonly ConditionalWeakTable<IList<StockPrice>, ConcurrentDictionary<(int currentDayIndex, int periodInDays), (decimal minPrice, decimal maxPrice)>> _minMaxPrice = new();

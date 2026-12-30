@@ -14,7 +14,7 @@ public class WalkForwardTesterTests
 	{
 		var hold      = new ScriptedStrategy();                                       // 10 -> 13: 1300
 		var sellEarly = new ScriptedStrategy(exitDays: new[] { 1 }) { HeatmapX = 1 }; // sells @11: 1100
-		var tester    = new WalkForwardTester(() => new Strategy[] { sellEarly, hold }, HigherFinalInvestment);
+		var tester    = new WalkForwardTester(() => new StrategyBase[] { sellEarly, hold }, HigherFinalInvestment);
 		var heatmap   = new ConcurrentDictionary<(decimal x, decimal y), List<decimal>>();
 
 		var (best, report) = tester.FindBestStrategyOnInSample(Daily(10m, 11m, 12m, 13m), _ => true, heatmap);
@@ -28,7 +28,7 @@ public class WalkForwardTesterTests
 	[Test]
 	public void FindBestStrategyOnInSample_ReturnsNullWhenFilterRejectsEverything()
 	{
-		var tester  = new WalkForwardTester(() => new Strategy[] { new ScriptedStrategy() }, HigherFinalInvestment);
+		var tester  = new WalkForwardTester(() => new StrategyBase[] { new ScriptedStrategy() }, HigherFinalInvestment);
 		var heatmap = new ConcurrentDictionary<(decimal x, decimal y), List<decimal>>();
 
 		var (best, report) = tester.FindBestStrategyOnInSample(Daily(10m, 11m), _ => false, heatmap);
@@ -45,7 +45,7 @@ public class WalkForwardTesterTests
 		var data = Enumerable.Range(0, 1096).Select(i => new StockPrice(Start.AddDays(i), 100m + i)).ToList();
 		Assert.That(data.Last().Date, Is.EqualTo(new DateTime(2022, 12, 31)));
 
-		var tester = new WalkForwardTester(() => new Strategy[] { new ScriptedStrategy() }, HigherFinalInvestment);
+		var tester = new WalkForwardTester(() => new StrategyBase[] { new ScriptedStrategy() }, HigherFinalInvestment);
 
 		var result = tester.Run(data, 1000m, 12, 12, _ => true, r => r.FinalInvestment > r.InitialInvestment);
 
@@ -68,7 +68,7 @@ public class WalkForwardTesterTests
 	public void Run_ThrowsWhenNoStrategyPassesInSampleFilter()
 	{
 		var data   = Enumerable.Range(0, 800).Select(i => new StockPrice(Start.AddDays(i), 100m + i)).ToList();
-		var tester = new WalkForwardTester(() => new Strategy[] { new ScriptedStrategy() }, HigherFinalInvestment);
+		var tester = new WalkForwardTester(() => new StrategyBase[] { new ScriptedStrategy() }, HigherFinalInvestment);
 
 		Assert.That(() => tester.Run(data, 1000m, 12, 12, _ => false),
 			Throws.Exception.With.Message.Contains("No best strategy"));

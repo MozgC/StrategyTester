@@ -7,7 +7,7 @@
 /// </summary>
 public record WalkForwardSetup(
 	string                                        StrategyName,
-	Func<string, IEnumerable<Strategy>>           GenerateStrategies,   // ticker -> strategies with every parameter combination
+	Func<string, decimal, IEnumerable<StrategyBase>> GenerateStrategies, // (ticker, amountEachMonth) -> every parameter combination
 	Func<RunReport, bool>                         InSampleFilter,       // in-sample runs failing this are not eligible to be "best"
 	Func<RunReport, bool>                         OutOfSampleFilter,    // OOS runs passing this count towards "passed OOS filter"
 	Func<(RunReport best, RunReport last), bool>  IsLastBetter,         // optimization criterion

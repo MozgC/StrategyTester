@@ -25,7 +25,7 @@ public class WalkForwardMoreTests
 		return data;
 	}
 
-	private static IEnumerable<Strategy> HoldAndCash() => new Strategy[]
+	private static IEnumerable<StrategyBase> HoldAndCash() => new StrategyBase[]
 	{
 		new ScriptedStrategy { HeatmapX = 1 },                             // buys on day one, holds
 		new ScriptedStrategy { HeatmapX = 2, AllowBuyOnFirstDay = false }, // stays in cash
@@ -62,7 +62,7 @@ public class WalkForwardMoreTests
 	{
 		var first  = new ScriptedStrategy { HeatmapX = 1 };
 		var second = new ScriptedStrategy { HeatmapX = 2 };
-		var tester = new WalkForwardTester(() => new Strategy[] { first, second }, HigherProfit);
+		var tester = new WalkForwardTester(() => new StrategyBase[] { first, second }, HigherProfit);
 
 		var (best, _) = tester.FindBestStrategyOnInSample(Daily(10m, 11m, 12m), _ => true,
 			new ConcurrentDictionary<(decimal x, decimal y), List<decimal>>());

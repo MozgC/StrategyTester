@@ -1,34 +1,36 @@
 ﻿namespace StrategyTester
 {
 	/// <summary>
-	/// Starts in cash and never sells. Buys in parts as the price falls from its peak (highest close since the start of the run's data):
-	/// each time the drawdown from the peak reaches another multiple of PctDownFromPeakToBuy, invest
-	/// PctDownFromPeakToBuy / PctDownToInvestAllCash of the cash we had at the peak (several levels at once if the price gapped),
-	/// and invest all remaining cash once the drawdown reaches PctDownToInvestAllCash.
+	/// Starts in cash and never sells. Buys in parts as the price falls from its peak (highest close).
+	/// The current level is how many whole PctDownFromPeakToBuy steps the price is below the peak *now*, and it allows us to have
+	/// that many times PctDownFromPeakToBuy / PctDownToInvestAllCash of the money invested (everything at PctDownToInvestAllCash down).
+	/// "The money" is the cash we had at the peak plus the deposits received since. We buy the gap between what's allowed and what
+	/// we already invested since the peak, so levels and deposits we missed are caught up, and we never go above the current level.
 	/// A buy also requires the price to have stabilized: no lower close than the previous day for DaysOfNonGoingDownToBuy days in a row.
-	/// A level counts as reached once the lowest close since the peak has touched it, even if the price has bounced back since.
-	/// Each level is bought once per peak; a new peak resets the levels.
+	/// A new peak starts over. Walk-forward carries the peak and the amounts over to the next window.
 	/// </summary>
-	public class BuyWhenDownStrategy : Strategy
+	public class BuyWhenDownStrategy : StrategyBase
 	{
 		public readonly int PctDownFromPeakToBuy;
 		public readonly int DaysOfNonGoingDownToBuy;
 		public readonly int PctDownToInvestAllCash;
 
+		private sealed record State(decimal PricePeak, decimal CashAtPeak, decimal DepositsSincePeak, decimal InvestedSincePeak);
+
 		private decimal _pricePeak;
-		private decimal _lowestSincePeak;
 		private decimal _cashAtPeak;
+		private decimal _depositsSincePeak;
+		private decimal _investedSincePeak;
 		private int     _nonDownDays;
-		private int     _levelsBought;    // levels already bought since the current peak
-		private int     _levelsReached;   // levels reached since the current peak (int.MaxValue = invest-all level)
 		private decimal _amountToBuy;
 
-		public BuyWhenDownStrategy(string ticker, int pctDownFromPeakToBuy, int daysOfNonGoingDownToBuy, int pctDownToInvestAllCash = 35)
+		public BuyWhenDownStrategy(string ticker, int pctDownFromPeakToBuy, int daysOfNonGoingDownToBuy, int pctDownToInvestAllCash = 35, decimal amountEachMonth = 0)
 			: base(
 				ticker,
 				"Buy in parts when the price is down from its peak and has stabilized",
 				ValidateAndDescribe(pctDownFromPeakToBuy, daysOfNonGoingDownToBuy, pctDownToInvestAllCash),
-				$"Down % to buy = {pctDownFromPeakToBuy}, Non-down days = {daysOfNonGoingDownToBuy}, Down % to invest all = {pctDownToInvestAllCash}")
+				$"Down % to buy = {pctDownFromPeakToBuy}, Non-down days = {daysOfNonGoingDownToBuy}, Down % to invest all = {pctDownToInvestAllCash}",
+				amountEachMonth)
 		{
 			PctDownFromPeakToBuy    = pctDownFromPeakToBuy;
 			DaysOfNonGoingDownToBuy = daysOfNonGoingDownToBuy;
@@ -43,7 +45,8 @@
 			if (pctDownToInvestAllCash  <= 0) throw new ArgumentOutOfRangeException(nameof(pctDownToInvestAllCash));
 
 			return $"For every {pctDownFromPeakToBuy}% down from the peak, after the price hasn't gone down for {daysOfNonGoingDownToBuy} days in a row, " +
-			       $"invest {(decimal)pctDownFromPeakToBuy / pctDownToInvestAllCash:P} of the cash we had at the peak; invest all cash at {pctDownToInvestAllCash}% down. Never sells.";
+			       $"have at most {(decimal)pctDownFromPeakToBuy / pctDownToInvestAllCash:P} of the money (cash at the peak plus later deposits) invested per level; " +
+			       $"all of it at {pctDownToInvestAllCash}% down. Never sells.";
 		}
 
 		public override bool BuysOnFirstDay => false;
@@ -57,14 +60,18 @@
 
 		protected override void OnRunStarting()
 		{
-			_pricePeak       = 0;
-			_lowestSincePeak = 0;
-			_cashAtPeak      = 0;
-			_nonDownDays     = 0;
-			_levelsBought    = 0;
-			_levelsReached   = 0;
-			_amountToBuy     = 0;
+			_pricePeak         = 0;
+			_cashAtPeak        = 0;
+			_depositsSincePeak = 0;
+			_investedSincePeak = 0;
+			_nonDownDays       = 0;
+			_amountToBuy       = 0;
 		}
+
+		public override object CaptureState() => new State(_pricePeak, _cashAtPeak, _depositsSincePeak, _investedSincePeak);
+
+		protected override void RestoreState(object state) =>
+			(_pricePeak, _cashAtPeak, _depositsSincePeak, _investedSincePeak) = (State)state;
 
 		protected override bool CalcDailyParametersAndDecideIfCanBuyOrSell(int currentIndex)
 		{
@@ -74,35 +81,33 @@
 				? _nonDownDays + 1
 				: 0;
 
-			if (currentIndex == 0 || price > _pricePeak)
+			_amountToBuy = 0;
+
+			if (price > _pricePeak)
 			{
-				// New peak: levels reset, sizing is based on the cash we have now
-				_pricePeak       = price;
-				_lowestSincePeak = price;
-				_cashAtPeak      = Cash;
-				_levelsBought    = 0;
-				_levelsReached   = 0;
-				_amountToBuy     = 0;
+				// New peak: start over with the cash we have now (today's deposit included)
+				_pricePeak         = price;
+				_cashAtPeak        = Cash;
+				_depositsSincePeak = 0;
+				_investedSincePeak = 0;
 				return true;
 			}
 
-			if (price < _lowestSincePeak)
-				_lowestSincePeak = price;
+			_depositsSincePeak += DepositedToday;
 
-			decimal maxDownPercent = (_pricePeak - _lowestSincePeak) / _pricePeak * 100;
+			if (_nonDownDays < DaysOfNonGoingDownToBuy)
+				return true;
 
-			_levelsReached = maxDownPercent >= PctDownToInvestAllCash
-				? int.MaxValue
-				: (int)(maxDownPercent / PctDownFromPeakToBuy);
+			decimal downPercent = (_pricePeak - price) / _pricePeak * 100;
+			decimal money       = _cashAtPeak + _depositsSincePeak;
 
-			_amountToBuy = 0;
+			decimal allowed = downPercent >= PctDownToInvestAllCash
+				? money
+				: (int)(downPercent / PctDownFromPeakToBuy) * PctDownFromPeakToBuy * money / PctDownToInvestAllCash;
 
-			if (_levelsReached > _levelsBought && _nonDownDays >= DaysOfNonGoingDownToBuy)
-			{
-				_amountToBuy = _levelsReached == int.MaxValue
-					? Cash
-					: (_levelsReached - _levelsBought) * PctDownFromPeakToBuy * _cashAtPeak / PctDownToInvestAllCash;
-			}
+			// Ignore rounding leftovers smaller than a cent
+			if (allowed - _investedSincePeak >= 0.01m)
+				_amountToBuy = allowed - _investedSincePeak;
 
 			return true;
 		}
@@ -115,14 +120,14 @@
 
 		protected override void OnBought(StockPrice dp, decimal amount)
 		{
-			_levelsBought = _levelsReached;
-			_amountToBuy  = 0;
+			_investedSincePeak += amount;
+			_amountToBuy        = 0;
 		}
 
-		public override IEnumerable<Strategy> GenerateStrategies(string ticker) => ParameterGrid(ticker);
+		public override IEnumerable<StrategyBase> GenerateStrategies(string ticker) => ParameterGrid(ticker, AmountEachMonth);
 
 		// Down % to buy 3..17, non-down days 0..10, invest all cash at 35% down
-		public static IEnumerable<Strategy> ParameterGrid(string ticker)
+		public static IEnumerable<StrategyBase> ParameterGrid(string ticker, decimal amountEachMonth = 0)
 		{
 			const int pctDownToInvestAllCash = 35;
 
@@ -130,7 +135,7 @@
 			{
 				for (int days = 0; days <= 10; days++)
 				{
-					yield return new BuyWhenDownStrategy(ticker, pctDown, days, pctDownToInvestAllCash);
+					yield return new BuyWhenDownStrategy(ticker, pctDown, days, pctDownToInvestAllCash, amountEachMonth);
 				}
 			}
 		}

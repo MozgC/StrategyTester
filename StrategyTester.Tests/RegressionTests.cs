@@ -16,8 +16,8 @@ public class RegressionTests
 		var a = Daily(1m, 2m, 3m, 4m, 5m);
 		var b = Daily(10m, 20m, 30m, 40m, 50m);
 
-		Assert.That(InvestmentStrategy.GetMinAndMaxPriceForPeriod(a, 4, 30), Is.EqualTo((1m, 5m)));
-		Assert.That(InvestmentStrategy.GetMinAndMaxPriceForPeriod(b, 4, 30), Is.EqualTo((10m, 50m)));
+		Assert.That(StrategyHelpers.GetMinAndMaxPriceForPeriod(a, 4, 30), Is.EqualTo((1m, 5m)));
+		Assert.That(StrategyHelpers.GetMinAndMaxPriceForPeriod(b, 4, 30), Is.EqualTo((10m, 50m)));
 	}
 
 	/// <summary>
@@ -54,7 +54,7 @@ public class RegressionTests
 	public void BuyLowSellHigh_SellTargetMustBeRelativeToLastBuyPrice()
 	{
 		// day0 buy 100 @10; day1 sell @11 -> 1100; day2 buy 220 @5; day3 6 >= 5*1.1 -> sell 1320; day4 buy 330 @4
-		var (result, _) = new BuyLowSellHighStrategy(1000m, 10, 10m).Execute(Daily(10m, 11m, 5m, 6m, 4m));
+		var (result, _) = new BuyLowSellHighStrategy("X", 0m, 10, 10m).Execute(Daily(10m, 11m, 5m, 6m, 4m), 1000m);
 
 		Assert.That(result, Is.EqualTo(1320m).Within(0.0000001m));
 	}

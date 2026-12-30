@@ -5,9 +5,9 @@ namespace StrategyTester
 	partial class Program
 	{
 		// ======== Choose what to test ========
-		private const  string           Security = "SOXL";
-		//private static WalkForwardSetup Setup    => MACrossOverStrategy.WalkForwardSetup;  // or BuyWhenDownStrategy.WalkForwardSetup
-		private static WalkForwardSetup Setup    => BuyWhenDownStrategy.WalkForwardSetup;
+		private const  string           Security = "USD";
+		private static WalkForwardSetup Setup    => MACrossOverStrategy.WalkForwardSetup;  // or BuyWhenDownStrategy.WalkForwardSetup
+		//private static WalkForwardSetup Setup    => BuyWhenDownStrategy.WalkForwardSetup;
 		// =====================================
 
 		private const int                  _holdingPeriodDays = 30; // used by Program.OldAndDirty.cs
@@ -26,6 +26,8 @@ namespace StrategyTester
 			Console.WriteLine("Strategy: " + setup.StrategyName);
 			decimal initialInvestment = 1000;
 			Console.WriteLine($"Initial investment: {initialInvestment:C}");
+			decimal amountEachMonth = 0;
+			Console.WriteLine($"Amount each month: {amountEachMonth:C}");
 
 			_client = new YahooFinanceProvider();
 			var dataPoints = _client.GetLast10YearsOfPrices(security);
@@ -36,16 +38,23 @@ namespace StrategyTester
 
 			dataPoints = dataPoints.SkipWhile(dp => dp.Date < fromDate).Where(dp => dp.Date < toDate).ToList();
 
-			var walkForwardResult = RunWalkForward(setup, security, initialInvestment, dataPoints);
+			var walkForwardResult = RunWalkForward(setup, security, initialInvestment, amountEachMonth, dataPoints);
 			
-			Console.WriteLine(Environment.NewLine + "Buy & Hold:");
-			decimal buyAndHold = CalcBuyAndHold(initialInvestment, dataPoints.SkipWhile(x => x.Date <= walkForwardResult.OOSRunReports[0].StartDate).ToList());
-			Console.WriteLine($"{buyAndHold:C}");
+			Console.WriteLine($"Total invested: {walkForwardResult.TotalInvested:C}, final: {walkForwardResult.FinalInvestment:C}, XIRR %: {walkForwardResult.Xirr:N}");
+			
+			// Buy & Hold takes no deposits, so with monthly deposits the fair benchmark is DCA
+			StrategyBase benchmark = amountEachMonth > 0
+				? new DcaStrategy(security, amountEachMonth)
+				: new BuyAndHoldStrategy(security);
+
+			Console.WriteLine(Environment.NewLine + $"{benchmark.Name}:");
+			var benchmarkReport = benchmark.Run(dataPoints.SkipWhile(x => x.Date <= walkForwardResult.OOSRunReports[0].StartDate).ToList(), true, initialInvestment, initialInvestment);
+			Console.WriteLine($"{benchmarkReport.FinalInvestment:C}, XIRR %: {benchmarkReport.Xirr:N}");
 
 			Console.WriteLine(Environment.NewLine + "Starting monkey tests..." + Environment.NewLine);
 			
 			var monkeyTester = new MonkeyTester();
-			var monkeyTestResults = monkeyTester.Run(dataPoints.SkipWhile(x => x.Date < walkForwardResult.OOSRunReports[0].StartDate).ToList(), walkForwardResult.OOSRunReports.Last().Strategy);
+			var monkeyTestResults = monkeyTester.Run(dataPoints.SkipWhile(x => x.Date < walkForwardResult.OOSRunReports[0].StartDate).ToList(), walkForwardResult.OOSRunReports.Last().Strategy, initialInvestment);
 			
 			Console.WriteLine("Monkey test results:" + Environment.NewLine);
 			Console.WriteLine($"90% of monkey tests with random entry returned below {monkeyTestResults.RandomEnter90PercentFinalInvestment:C}");
@@ -83,9 +92,9 @@ namespace StrategyTester
 			Console.Read();
 		}
 
-		private static WalkForwardResult RunWalkForward(WalkForwardSetup setup, string ticker, decimal initialInvestment, IList<StockPrice> dataPoints)
+		private static WalkForwardResult RunWalkForward(WalkForwardSetup setup, string ticker, decimal initialInvestment, decimal amountEachMonth, IList<StockPrice> dataPoints)
 		{
-			var walkForwardTester = new WalkForwardTester(() => setup.GenerateStrategies(ticker), setup.IsLastBetter);
+			var walkForwardTester = new WalkForwardTester(() => setup.GenerateStrategies(ticker, amountEachMonth), setup.IsLastBetter);
 
 			return walkForwardTester.Run(
 				dataPoints, 

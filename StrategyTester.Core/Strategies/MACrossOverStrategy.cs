@@ -1,6 +1,6 @@
 ﻿namespace StrategyTester
 {
-	public class MACrossOverStrategy : Strategy
+	public class MACrossOverStrategy : StrategyBase
 	{
 		public  readonly int EmaDays;
 		public  readonly int MaDays;
@@ -12,12 +12,13 @@
 		private          decimal? _emaPrev;
 		private          decimal  _price;
 
-		public MACrossOverStrategy(string ticker, int emaDays, int maDays, bool allowSellingAtLoss = true) 
+		public MACrossOverStrategy(string ticker, int emaDays, int maDays, bool allowSellingAtLoss = true, decimal amountEachMonth = 0) 
 			: base(
 				ticker, 
 				"Simple MA & EMA crossover strategy", 
 				$"If {emaDays} days EMA crosses over below {maDays} days MA - we sell. If {emaDays} days EMA crosses over above {maDays} days MA- we buy.",
-				$"EMA Days = {emaDays}, MA Days = {maDays}")
+				$"EMA Days = {emaDays}, MA Days = {maDays}",
+				amountEachMonth)
 		{
 			EmaDays = emaDays;
 			MaDays  = maDays;
@@ -60,10 +61,10 @@
 			return _emaPrev > _maPrev && _currentEMA < _currentMA;
 		}
 
-		public override IEnumerable<Strategy> GenerateStrategies(string ticker) => ParameterGrid(ticker);
+		public override IEnumerable<StrategyBase> GenerateStrategies(string ticker) => ParameterGrid(ticker, AmountEachMonth);
 
 		// MA 20..199 days, EMA 7..(MA+1)/2 days, 30 days holding period
-		public static IEnumerable<Strategy> ParameterGrid(string ticker)
+		public static IEnumerable<StrategyBase> ParameterGrid(string ticker, decimal amountEachMonth = 0)
 		{
 			int minMA   = 20;
 			int maCount = 180;
@@ -72,7 +73,7 @@
 			{
 				for (int emaDays = 7; emaDays <= (maDays + 1) / 2; emaDays += 1)
 				{
-					yield return new MACrossOverStrategy(ticker, emaDays, maDays, allowSellingAtLoss: true) { HoldingPeriodDays = 30 };
+					yield return new MACrossOverStrategy(ticker, emaDays, maDays, allowSellingAtLoss: true, amountEachMonth) { HoldingPeriodDays = 30 };
 				}
 			}
 		}

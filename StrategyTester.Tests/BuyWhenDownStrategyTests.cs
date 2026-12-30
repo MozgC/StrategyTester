@@ -42,14 +42,13 @@ public class BuyWhenDownStrategyTests
 	}
 
 	[Test]
-	public void Run_WaitsForStabilizationAndBuysEvenIfPriceBouncedAboveLevel()
+	public void Run_DoesNotBuyIfPriceBouncedAboveLevelWhileStabilizing()
 	{
-		// -10% @90, still falling @89, then up 2 days in a row -> buy @92 although only -8% now
+		// -10% @90, still falling @89, then up 2 days in a row, but only -8% by then -> nothing
 		var r = new BuyWhenDownStrategy("X", 10, 2, 35).Run(Daily(100m, 90m, 89m, 91m, 92m), false);
 
-		Assert.That(r.TotalTradeCount,      Is.EqualTo(1));
-		Assert.That(r.LastBuy.ClosingPrice, Is.EqualTo(92m));
-		Assert.That(r.FinalCash,            Is.EqualTo(1000m - Level).Within(0.0000001m));
+		Assert.That(r.TotalTradeCount, Is.EqualTo(0));
+		Assert.That(r.FinalCash,       Is.EqualTo(1000m));
 	}
 
 	[Test]
@@ -135,7 +134,7 @@ public class BuyWhenDownStrategyTests
 			.ToList();
 		var setup = BuyWhenDownStrategy.WalkForwardSetup;
 
-		var tester = new WalkForwardTester(() => setup.GenerateStrategies("X"), setup.IsLastBetter);
+		var tester = new WalkForwardTester(() => setup.GenerateStrategies("X", 0), setup.IsLastBetter);
 		var result = tester.Run(data, 1000m, 12, 12, setup.InSampleFilter, setup.OutOfSampleFilter);
 
 		Assert.That(result.OOSRunReports, Has.Count.EqualTo(2));

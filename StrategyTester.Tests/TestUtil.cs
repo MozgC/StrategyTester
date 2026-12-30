@@ -11,12 +11,24 @@ internal static class TestUtil
 		prices.Select((p, i) => new StockPrice(start.AddDays(i), p)).ToList();
 
 	public static string UniqueTicker() => "T_" + Guid.NewGuid().ToString("N");
+
+	/// <summary>One point per month, so every point after the first is a deposit day.</summary>
+	public static List<StockPrice> Monthly(params decimal[] prices) =>
+		prices.Select((p, i) => new StockPrice(Start.AddMonths(i), p)).ToList();
+
+	/// <summary>A new account that starts with initialInvestment in cash. The log is the buys and sells only.</summary>
+	public static (decimal result, string log) Execute(this StrategyBase strategy, IList<StockPrice> data, decimal initialInvestment)
+	{
+		var report = strategy.Run(data, true, initialInvestment, initialInvestment);
+
+		return (report.FinalInvestment, report.Debug[..report.Debug.IndexOf("Avg year", StringComparison.Ordinal)]);
+	}
 }
 
 /// <summary>
 /// Strategy whose entry/exit signals are scripted by day index, so Strategy.Run bookkeeping can be tested in isolation.
 /// </summary>
-internal sealed class ScriptedStrategy : Strategy
+internal sealed class ScriptedStrategy : StrategyBase
 {
 	private readonly HashSet<int> _enterDays;
 	private readonly HashSet<int> _exitDays;
@@ -34,8 +46,8 @@ internal sealed class ScriptedStrategy : Strategy
 
 	public override bool BuysOnFirstDay => AllowBuyOnFirstDay;
 
-	public ScriptedStrategy(IEnumerable<int>? enterDays = null, IEnumerable<int>? exitDays = null)
-		: base("TEST", "Scripted", "Scripted", "Scripted")
+	public ScriptedStrategy(IEnumerable<int>? enterDays = null, IEnumerable<int>? exitDays = null, decimal amountEachMonth = 0)
+		: base("TEST", "Scripted", "Scripted", "Scripted", amountEachMonth)
 	{
 		_enterDays        = new HashSet<int>(enterDays ?? Enumerable.Empty<int>());
 		_exitDays         = new HashSet<int>(exitDays  ?? Enumerable.Empty<int>());

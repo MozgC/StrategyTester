@@ -98,7 +98,7 @@ public class BuyWhenDownHeatmapTests
 	{
 		// The real BuyWhenDown selection: return/drawdown, ties broken by profit ratio
 		var setup   = BuyWhenDownStrategy.WalkForwardSetup;
-		var tester  = new WalkForwardTester(() => setup.GenerateStrategies("X"), setup.IsLastBetter);
+		var tester  = new WalkForwardTester(() => setup.GenerateStrategies("X", 0), setup.IsLastBetter);
 		var heatmap = new ConcurrentDictionary<(decimal x, decimal y), List<decimal>>();
 
 		var (best, _) = tester.FindBestStrategyOnInSample(SingleCycle(step, days), setup.InSampleFilter, heatmap);

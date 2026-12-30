@@ -1,6 +1,6 @@
 ﻿namespace StrategyTester
 {
-	public abstract class Strategy
+	public abstract class StrategyBase
 	{
 		public    string      Name;
 		public    string      Description;
@@ -11,6 +11,9 @@
 		public    decimal     InitialInvestment = 1000;
 
 		public    decimal     FinalInvestment;
+
+		/// <summary>Cash added on the first business day (first data point) of every month. The starting month gets none.</summary>
+		public    decimal     AmountEachMonth { get; }
 
 		// Minimum number of days between the last buy and a sell (a sell is never on the day of a buy, even with 0). Does not restrict buying.
 		public    int         HoldingPeriodDays = 30;
@@ -28,7 +31,19 @@
 		// Purchase cost of the shares currently held (sum of shares bought * buy price). Used for per-trade P&L.
 		protected decimal     CostBasis;
 
-		// Peak investment value (Cash + Shares * price), used for drawdown
+		/// <summary>True on the first data point of a month (for a new account: never in the starting month).</summary>
+		protected bool        IsMonthStart;
+
+		/// <summary>Cash deposited today; it's already included in Cash.</summary>
+		protected decimal     DepositedToday;
+
+		private List<(DateTime Date, decimal Amount)> _deposits = new();
+
+		// Time-weighted return: growth of the segments closed by earlier deposits, and the value the current segment started with
+		private decimal _growth;
+		private decimal _segmentStartValue;
+
+		// Peak investment value (Cash + Shares * price), used for drawdown. Scaled up on deposits, so they don't count as gains.
 		public    decimal     Peak;
 		public    decimal     GrossProfit;
 		public    decimal     GrossLoss;
@@ -69,8 +84,11 @@
 		/// </summary>
 		public virtual bool BuysOnFirstDay => true;
 
-		protected Strategy(string ticker, string name, string description, string parametersDescription)
+		protected StrategyBase(string ticker, string name, string description, string parametersDescription, decimal amountEachMonth = 0)
 		{
+			ArgumentOutOfRangeException.ThrowIfNegative(amountEachMonth);
+
+			AmountEachMonth          = amountEachMonth;
 			Ticker                   = ticker;
 			Name                     = name;
 			Description              = description;
@@ -78,7 +96,7 @@
 		}
 
 		// Optionally in the derived class, propose how to generate multiple strategies with different parameters
-		public virtual IEnumerable<Strategy> GenerateStrategies(string ticker)
+		public virtual IEnumerable<StrategyBase> GenerateStrategies(string ticker)
 		{
 			return [];
 		}
@@ -99,18 +117,29 @@
 			MaxDrawdownPercent = 0;
 			GrossProfit        = 0;
 			GrossLoss          = 0;
+			IsMonthStart       = false;
+			DepositedToday     = 0;
+			_deposits          = new();
+			_growth            = 1;
+			_segmentStartValue = InitialInvestment;
 
 			OnRunStarting();
 
 			if (Cash > 0 && buyOnFirstDay && BuysOnFirstDay)
 			{
-				Debug = InvestmentStrategy.GetBuyingSharesAtForString(DataPoints[0], Cash);
+				Debug = StrategyHelpers.GetBuyingSharesAtForString(DataPoints[0], Cash);
 				AddShares(DataPoints[0], Cash); // not counted as a trade
 			}
 		}
 
 		/// <summary>Called at the start of every Run, before the first day. Reset per-run state here.</summary>
 		protected virtual void OnRunStarting() { }
+
+		/// <summary>State that must survive into the run that continues this one (walk-forward); null if there is none.</summary>
+		public virtual object? CaptureState() => null;
+
+		/// <summary>Restores what CaptureState() returned. Called after OnRunStarting().</summary>
+		protected virtual void RestoreState(object state) { }
 
 		/// <summary>Called after every buy (including the first-day buy).</summary>
 		protected virtual void OnBought(StockPrice dp, decimal amount) { }
@@ -127,9 +156,17 @@
 			decimal           initialCash       = 1000,
 			decimal           initialShares     = 0,
 			StockPrice?       lastBuy           = null,
-			decimal?          initialCostBasis  = null) // default: initialShares bought at lastBuy's price (or the first price)
+			decimal?          initialCostBasis  = null, // default: initialShares bought at lastBuy's price (or the first price)
+			bool              isContinuation    = false, // the same account as a previous run, so the first data point gets the monthly deposit
+			object?           initialState      = null)
 		{
+			ArgumentOutOfRangeException.ThrowIfNegative(initialInvestment);
+			ArgumentOutOfRangeException.ThrowIfNegative(initialCash);
+
 			Initialize(dataPoints, buyOnFirstDay, initialInvestment, initialCash, initialShares, lastBuy, initialCostBasis);
+
+			if (initialState != null)
+				RestoreState(initialState);
 
 			decimal initialCostBasisUsed = CostBasis;
 
@@ -142,10 +179,17 @@
 				if (currentInvestment > Peak)
 					Peak = currentInvestment;
 
-				decimal currentDrawdownFromPeak = (Peak - currentInvestment) / Peak * 100;
+				decimal currentDrawdownFromPeak = Peak > 0 ? (Peak - currentInvestment) / Peak * 100 : 0;
 
 				if (currentDrawdownFromPeak > MaxDrawdownPercent)
 					MaxDrawdownPercent = currentDrawdownFromPeak;
+
+				// Deposits arrive before the strategy makes today's decision
+				IsMonthStart   = i == 0 ? isContinuation : !IsSameMonth(DataPoints[i - 1].Date, dp.Date);
+				DepositedToday = IsMonthStart ? AmountEachMonth : 0;
+
+				if (DepositedToday > 0)
+					Deposit(dp.Date, currentInvestment);
 
 				if (!CalcDailyParametersAndDecideIfCanBuyOrSell(i))
 					continue;
@@ -171,7 +215,10 @@
 
 			FinalInvestment = Cash + Shares * lastPrice;
 
-			var avgPercent = Helpers.GetAvgPercentPerYear(initialInvestment, FinalInvestment, Helpers.GetYears(DataPoints));
+			// Time-weighted: what 1 unit of money became, regardless of how much was deposited and when
+			decimal profitRatio = _segmentStartValue > 0 ? _growth * FinalInvestment / _segmentStartValue : 1;
+
+			var avgPercent = Helpers.GetAvgPercentPerYear(1, profitRatio, Helpers.GetYears(DataPoints));
 			Debug += $"Avg year %: {avgPercent:N}";
 
 			decimal profitFactor = GrossLoss == 0 ? 9999m : GrossProfit / GrossLoss;
@@ -180,7 +227,7 @@
 				? avgPercent > 0
 					? 9999m
 					: 0m
-				: (decimal) avgPercent / MaxDrawdownPercent;
+				: (decimal) Math.Min(avgPercent, 1e20) / MaxDrawdownPercent; // very short runs annualize to huge numbers
 
 			decimal years = (decimal) (DataPoints.Last().Date - DataPoints[0].Date).TotalDays / 365;
 
@@ -196,10 +243,10 @@
 				FinalInvestment,
 				Cash,
 				Shares,
-				FinalInvestment / InitialInvestment,
+				profitRatio,
 				LastBuy,
 				TotalTradeCount,
-				TotalTradeCount / years,
+				years > 0 ? TotalTradeCount / years : 0,
 				MaxDrawdownPercent,
 				returnToDrawdownRatio,
 				profitFactor,
@@ -207,10 +254,30 @@
 
 			runReport.InitialCostBasis = initialCostBasisUsed;
 			runReport.FinalCostBasis   = CostBasis;
+			runReport.Deposits         = _deposits;
+			runReport.IsContinuation   = isContinuation;
+			runReport.InitialState     = initialState;
+			runReport.FinalState       = CaptureState();
 
 			runReport.SetHeatmapKeyAndValue(GetHeatmapKey(), GetHeatmapValue()(runReport));
 
 			return runReport;
+		}
+
+		private static bool IsSameMonth(DateTime a, DateTime b) => a.Year == b.Year && a.Month == b.Month;
+
+		private void Deposit(DateTime date, decimal valueBefore)
+		{
+			decimal valueAfter = valueBefore + DepositedToday;
+
+			if (_segmentStartValue > 0)
+				_growth *= valueBefore / _segmentStartValue;
+
+			_segmentStartValue = valueAfter;
+			Peak               = valueBefore > 0 ? Peak * valueAfter / valueBefore : valueAfter;
+			Cash              += DepositedToday;
+
+			_deposits.Add((date, DepositedToday));
 		}
 
 		// Never buy and sell on the same day (e.g. the first-day buy followed by an exit signal on day 0)
@@ -269,7 +336,7 @@
 		protected abstract bool ShouldEnter();
 		protected abstract bool ShouldExit();
 
-		public Strategy ShallowClone()
+		public StrategyBase ShallowClone()
 		{
 			return FastCloner.FastCloner.ShallowClone(this);
 		}

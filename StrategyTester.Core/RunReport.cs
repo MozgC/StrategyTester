@@ -5,7 +5,7 @@
 		public RunReport() { }
 
 		public RunReport(
-			Strategy               strategy,
+			StrategyBase           strategy,
 			string                 strategyName,
 			string                 strategyDescriptionAndParameters,
 			DateTime               startDate,
@@ -46,13 +46,13 @@
 			Debug                            = debug;
 		}
 
-		public Strategy   Strategy;
+		public StrategyBase Strategy;
 		public string     StrategyName;
 		public string     StrategyDescriptionAndParameters;
 		public DateTime   StartDate;
 		public DateTime   EndDate;
 
-		// If the investment went from $1000 to $1100, it will be 1.1
+		// Time-weighted: if $1 grew to $1.1, it will be 1.1. Deposits don't count as gains.
 		public decimal    FinalProfitRatio;
 						  
 		public decimal    InitialInvestment;
@@ -67,6 +67,21 @@
 		public decimal    InitialCostBasis;
 		public decimal    FinalCostBasis;
 		public StockPrice LastBuy;
+
+		/// <summary>Monthly deposits received during this run.</summary>
+		public IReadOnlyList<(DateTime Date, decimal Amount)> Deposits = [];
+
+		public bool    IsContinuation;
+		public object? InitialState;
+		public object? FinalState;
+
+		public decimal TotalDeposited => Deposits.Sum(x => x.Amount);
+
+		/// <summary>Starting value plus deposits: what was put into the account.</summary>
+		public decimal TotalInvested => InitialInvestment + TotalDeposited;
+
+		/// <summary>Money-weighted annual return in percent (XIRR); null if it can't be calculated.</summary>
+		public decimal? Xirr => Helpers.GetXirrPercent(StartDate, InitialInvestment, Deposits, EndDate, FinalInvestment);
 
 		public int        TotalTradeCount;
 		public decimal    AvgTradeCountPerYear;

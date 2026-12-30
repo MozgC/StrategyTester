@@ -18,11 +18,11 @@ public class BuyWhenDownEdgeCaseTests
 	[Test]
 	public void DownDayResetsStabilizationCounter()
 	{
-		// needs 2 non-down days: 91 (1), 90.5 down (0), 91 (1), 92 (2) -> buy @92
-		var r = Run(10, 2, 100m, 90m, 91m, 90.5m, 91m, 92m);
+		// needs 2 non-down days: 89 (1), 88.5 down (0), 89 (1), 90 (2) -> buy @90, still 10% down
+		var r = Run(10, 2, 100m, 88m, 89m, 88.5m, 89m, 90m);
 
 		Assert.That(r.TotalTradeCount,      Is.EqualTo(1));
-		Assert.That(r.LastBuy.ClosingPrice, Is.EqualTo(92m));
+		Assert.That(r.LastBuy.ClosingPrice, Is.EqualTo(90m));
 	}
 
 	[Test]
