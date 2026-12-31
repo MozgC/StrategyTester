@@ -9,7 +9,7 @@ namespace StrategyTester
 		private static WalkForwardSetup Setup    => MACrossOverStrategy.WalkForwardSetup;  // or BuyWhenDownStrategy.WalkForwardSetup
 		//private static WalkForwardSetup Setup    => BuyWhenDownStrategy.WalkForwardSetup;
 
-		// true = test rebalancing a portfolio of several ETFs (see Program.Rebalancing.cs) instead of everything below
+		// true = test rebalancing a portfolio of several securities (see Program.Rebalancing.cs) instead of everything below
 		private static readonly bool TestRebalancing = true;
 
 		// true = compare the strategies below instead of testing the single Setup above

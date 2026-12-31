@@ -53,13 +53,13 @@ Requirements: .NET 10 SDK. The console application uses Windows Forms for the gr
 
 Run the `StrategyTester` project. Out of the box it compares the strategies listed at the top of Program.cs.
 Everything to choose is there.
-`TestRebalancing = true` runs the [rebalancing test](#rebalancing-several-etfs) instead of everything else:
+`TestRebalancing = true` runs the [rebalancing test](#rebalancing-several-securities) instead of everything else:
 
 ```csharp
 private const  string           Security = "QQQ";
 private static WalkForwardSetup Setup    => MACrossOverStrategy.WalkForwardSetup;  // used when not comparing
 
-// true = test rebalancing a portfolio of several ETFs instead of everything below
+// true = test rebalancing a portfolio of several securities instead of everything below
 private static readonly bool TestRebalancing = false;
 
 // true = compare the strategies below instead of testing the single Setup above
@@ -133,10 +133,10 @@ The parameters are optimized on the in-sample window and then applied to the fol
 The account (cash, shares and the strategy's state) carries over from one out-of-sample window to the next.
 Earlier prices are used to warm up the indicators, so a long moving average works from the first day of a window.
 
-## Rebalancing several ETFs
+## Rebalancing several securities
 
-A separate test for a portfolio. Set `TestRebalancing = true` in Program.cs; the ETFs are listed in `PortfolioTickers`
-in Program.Rebalancing.cs (SMH, XBI, XLF, XLP by default).
+A separate test for a portfolio of ETFs, individual stocks, or both. Set `TestRebalancing = true` in Program.cs; the tickers are listed
+in `PortfolioTickers` in Program.Rebalancing.cs (SMH, XBI, XLF, XLP by default).
 
 | Mode | Target weights | Sells? |
 |---|---|---|
@@ -146,10 +146,10 @@ in Program.Rebalancing.cs (SMH, XBI, XLF, XLP by default).
 | Buy cheap | tilted to cheap | no |
 | Sell expensive, buy cheap | tilted to cheap | yes |
 
-* Prices are checked every day. The strategy trades at the close when an ETF is further than `Threshold` from its target weight.
+* Prices are checked every day. The strategy trades at the close when a security is further than `Threshold` from its target weight.
 * Deposits arrive on the first trading day of each month and wait in cash until then. Without rebalancing they are invested at once.
 * Nothing is sold below its average purchase price, or within `HoldingPeriodDays` (30) of its last purchase.
-* "Cheap" is `(price / SMA - 1) / volatility` compared with the average of all the ETFs; volatility is measured over 60 days.
+* "Cheap" is `(price / SMA - 1) / volatility` compared with the average of all the securities; volatility is measured over 60 days.
   `k` sets how far the weights lean that way, within 0.5..1.5 times the equal weight.
 * Every 12 months the parameters with the highest final value over the previous 48 months are picked.
 * Taxes and trading costs are ignored.
