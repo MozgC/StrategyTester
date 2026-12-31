@@ -5,9 +5,12 @@ namespace StrategyTester
 	partial class Program
 	{
 		// ======== Choose what to test ========
-		private const  string           Security = "SPUU";
+		private const  string           Security = "QLD";
 		private static WalkForwardSetup Setup    => MACrossOverStrategy.WalkForwardSetup;  // or BuyWhenDownStrategy.WalkForwardSetup
 		//private static WalkForwardSetup Setup    => BuyWhenDownStrategy.WalkForwardSetup;
+
+		// true = test rebalancing a portfolio of several ETFs (see Program.Rebalancing.cs) instead of everything below
+		private static readonly bool TestRebalancing = true;
 
 		// true = compare the strategies below instead of testing the single Setup above
 		private static readonly bool CompareStrategies = true;
@@ -15,6 +18,7 @@ namespace StrategyTester
 			DcaStrategy.WalkForwardSetup, 
 			BuyWhenDownStrategy.WalkForwardSetup, 
 			MACrossOverStrategy.WalkForwardSetup,
+			RsiDipStrategy.WalkForwardSetup,
 			..HulbertSetups
 		];
 
@@ -40,6 +44,13 @@ namespace StrategyTester
 		{
 			Console.OutputEncoding = System.Text.Encoding.UTF8;
 			Console.InputEncoding  = System.Text.Encoding.UTF8;
+
+			if (TestRebalancing)
+			{
+				RunRebalancing();
+				Console.Read();
+				return;
+			}
 
 			string security = Security;
 			var    setup    = Setup;

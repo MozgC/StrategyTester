@@ -140,6 +140,36 @@ namespace StrategyTester
 			form.ShowDialog();
 		}
 
+		public static void DrawPortfolios(string title, IReadOnlyList<PortfolioResult> results)
+		{
+			var plot   = new ScottPlot.Plot();
+			var ranked = results.OrderByDescending(x => x.FinalValue).ToList(); // the order of the table rows
+			var colors = ranked.Select(x => AddCurve(plot, x.Name, x.DailyValues).Color).ToList();
+
+			decimal total    = results[0].InitialInvestment;
+			var     deposits = results[0].Deposits.ToDictionary(x => x.Date, x => x.Amount);
+			var     invested = AddCurve(plot, "Total invested", results[0].DailyValues.Select(x => (x.Date, total += deposits.GetValueOrDefault(x.Date))).ToList());
+
+			invested.Color       = ScottPlot.Colors.Gray;
+			invested.LinePattern = ScottPlot.LinePattern.Dashed;
+
+			plot.Axes.DateTimeTicksBottom();
+			plot.Title(title);
+			plot.YLabel("Account value, $");
+			plot.ShowLegend(ScottPlot.Alignment.UpperLeft);
+			plot.Legend.FontSize = ComparisonFontSize;
+			plot.Axes.AutoScale();
+
+			// Extra room above the curves for the table and the legend
+			var limits = plot.Axes.GetLimits();
+			plot.Axes.SetLimitsY(limits.Bottom, limits.Top + (limits.Top - limits.Bottom) * (0.1 + 0.05 * (results.Count + 1)));
+
+			AddTable(plot, PortfolioResult.ToTable(results).Split(Environment.NewLine), colors);
+
+			using var form = FormsPlotViewer.CreateForm(plot, "Rebalancing comparison", 1400, 800);
+			form.ShowDialog();
+		}
+
 		// An annotation has one text color, so the box with the header is drawn first and then every row on top of it.
 		// All of them have the same lines, blank except for their own, which makes them the same size and keeps the rows in place.
 		private static ScottPlot.Plottables.Annotation AddTable(ScottPlot.Plot plot, string[] lines, IReadOnlyList<ScottPlot.Color> rowColors)

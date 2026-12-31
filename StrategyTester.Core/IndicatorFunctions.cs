@@ -11,6 +11,7 @@ namespace StrategyTester
 		// NOTE: a series must not be mutated after indicators have been calculated on it.
 		private static readonly ConditionalWeakTable<IList<StockPrice>, ConcurrentDictionary<int, decimal[]>> _maCache  = new();
 		private static readonly ConditionalWeakTable<IList<StockPrice>, ConcurrentDictionary<int, decimal[]>> _emaCache = new();
+		private static readonly ConditionalWeakTable<IList<StockPrice>, ConcurrentDictionary<int, decimal[]>> _rsiCache = new();
 
 		/// <param name="ticker">Not used; kept for call-site compatibility.</param>
 		public static decimal? MovingAverage(string ticker, IList<StockPrice> dataPoints, int periods, int currentDayIndex)
@@ -44,6 +45,50 @@ namespace StrategyTester
 			_emaCache
 				.GetValue(dataPoints, _ => new ConcurrentDictionary<int, decimal[]>())
 				.GetOrAdd(periods, static (p, data) => CalculateEmaSeries(data, p), dataPoints);
+
+		/// <summary>
+		/// Wilder's RSI (0..100) for every day of the series (cached). It needs 'periods' price changes,
+		/// so entries before index periods are unused.
+		/// </summary>
+		public static decimal[] RelativeStrengthIndexSeries(IList<StockPrice> dataPoints, int periods) =>
+			_rsiCache
+				.GetValue(dataPoints, _ => new ConcurrentDictionary<int, decimal[]>())
+				.GetOrAdd(periods, static (p, data) => CalculateRsiSeries(data, p), dataPoints);
+
+		// Averages of the gains and losses: a simple average of the first 'periods' changes, then Wilder's smoothing
+		private static decimal[] CalculateRsiSeries(IList<StockPrice> dataPoints, int periods)
+		{
+			var     rsi         = new decimal[dataPoints.Count];
+			decimal averageGain = 0m;
+			decimal averageLoss = 0m;
+
+			for (int i = 1; i < dataPoints.Count; i++)
+			{
+				decimal change = dataPoints[i].ClosingPrice - dataPoints[i - 1].ClosingPrice;
+				decimal gain   = Math.Max(change, 0);
+				decimal loss   = Math.Max(-change, 0);
+
+				if (i <= periods)
+				{
+					averageGain += gain / periods;
+					averageLoss += loss / periods;
+				}
+				else
+				{
+					averageGain = (averageGain * (periods - 1) + gain) / periods;
+					averageLoss = (averageLoss * (periods - 1) + loss) / periods;
+				}
+
+				if (i >= periods)
+				{
+					decimal total = averageGain + averageLoss;
+
+					rsi[i] = total == 0 ? 50 : 100 * averageGain / total; // no price changes at all: neutral
+				}
+			}
+
+			return rsi;
+		}
 
 		// Rolling sum: one pass whatever the period is
 		private static decimal[] CalculateMaSeries(IList<StockPrice> dataPoints, int periods)

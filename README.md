@@ -1,6 +1,7 @@
 Application for trying, optimizing, testing and comparing investment strategies.
 
 It uses Yahoo Finance or AlphaVantage.NET libraries to get historical stock data.
+The rebalancing test downloads split and dividend adjusted prices from Yahoo Finance.
 
 A developer implements strategies (deriving from the `StrategyBase` class) in order to optimize, test and compare them.
 
@@ -51,11 +52,15 @@ Columns of the table:
 Requirements: .NET 10 SDK. The console application uses Windows Forms for the graphs, so it needs Windows.
 
 Run the `StrategyTester` project. Out of the box it compares the strategies listed at the top of Program.cs.
-Everything to choose is there:
+Everything to choose is there.
+`TestRebalancing = true` runs the [rebalancing test](#rebalancing-several-etfs) instead of everything else:
 
 ```csharp
 private const  string           Security = "QQQ";
 private static WalkForwardSetup Setup    => MACrossOverStrategy.WalkForwardSetup;  // used when not comparing
+
+// true = test rebalancing a portfolio of several ETFs instead of everything below
+private static readonly bool TestRebalancing = false;
 
 // true = compare the strategies below instead of testing the single Setup above
 private static readonly bool CompareStrategies = true;
@@ -89,6 +94,7 @@ Monte Carlo simulations, the equity curve and a heatmap of the strategy paramete
 | `MACrossOverStrategy` | Buys and sells when the EMA crosses the moving average | yes |
 | `BuyLowSellHighStrategy` | Sells when up a given percent, buys again near the low of the period | no |
 | `SaveCashInvestWhenDropStrategy` | Saves cash and invests it when the price has dropped from its recent maximum | no |
+| `RsiDipStrategy` | Invests all cash on a short dip in an uptrend (price above its moving average, low RSI), never sells | yes |
 | `HulbertNasdaqSentimentStrategy` | Buys when the Hulbert Nasdaq sentiment index is low, optionally sells when it's high | yes |
 
 Only strategies with a walk-forward setup can be used in the walk-forward and comparison runs.
@@ -102,6 +108,12 @@ Only strategies with a walk-forward setup can be used in the walk-forward and co
 * It buys only after the price hasn't gone down for `DaysOfNonGoingDownToBuy` days in a row.
 * A run that doesn't continue an earlier one takes its first peak from the previous 48 months of history, when there is some.
 * The optimizer tries steps of 3..17% and 0..10 non-down days.
+
+### RSI dip
+
+* Buys with all cash when the close is above its `SmaDays`-day average and the `RsiDays`-day RSI is below `BuyBelow`.
+* It doesn't buy on the first day: cash waits for a signal.
+* The optimizer tries averages of 50..250 days (step 10), RSI of 2..14 days and levels of 5..50 (step 5).
 
 ### Hulbert Nasdaq sentiment
 
@@ -120,6 +132,36 @@ without it the strategy is skipped.
 The parameters are optimized on the in-sample window and then applied to the following out-of-sample window, and so on.
 The account (cash, shares and the strategy's state) carries over from one out-of-sample window to the next.
 Earlier prices are used to warm up the indicators, so a long moving average works from the first day of a window.
+
+## Rebalancing several ETFs
+
+A separate test for a portfolio. Set `TestRebalancing = true` in Program.cs; the ETFs are listed in `PortfolioTickers`
+in Program.Rebalancing.cs (SMH, XBI, XLF, XLP by default).
+
+| Mode | Target weights | Sells? |
+|---|---|---|
+| No rebalancing (the baseline) | equal | no |
+| Buy underweight | equal | no |
+| Sell overweight | equal | yes |
+| Buy cheap | tilted to cheap | no |
+| Sell expensive, buy cheap | tilted to cheap | yes |
+
+* Prices are checked every day. The strategy trades at the close when an ETF is further than `Threshold` from its target weight.
+* Deposits arrive on the first trading day of each month and wait in cash until then. Without rebalancing they are invested at once.
+* Nothing is sold below its average purchase price, or within `HoldingPeriodDays` (30) of its last purchase.
+* "Cheap" is `(price / SMA - 1) / volatility` compared with the average of all the ETFs; volatility is measured over 60 days.
+  `k` sets how far the weights lean that way, within 0.5..1.5 times the equal weight.
+* Every 12 months the parameters with the highest final value over the previous 48 months are picked.
+* Taxes and trading costs are ignored.
+
+| Parameter | Values tried |
+|---|---|
+| Threshold, modes that don't sell | 0, 0.5, 1, 2, 5, 10% |
+| Threshold, modes that sell | 2, 5, 10, 15% |
+| `k` (tilted modes) | 0.25, 0.5, 1, 2 |
+| SMA days (tilted modes) | 50, 100, 200 |
+
+The result is a table (final value, XIRR, max drawdown, trades), the parameters picked for each year, and a graph.
 
 ## Adding your own strategy
 
