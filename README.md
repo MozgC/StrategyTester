@@ -90,12 +90,13 @@ Monte Carlo simulations, the equity curve and a heatmap of the strategy paramete
 |---|---|---|
 | `BuyAndHoldStrategy` | Invests everything on the first day | no |
 | `DcaStrategy` | Invests the initial amount on the first day, then every deposit as it arrives | yes (nothing to optimize) |
+| `PriceAwareDcaStrategy` | DCA that invests less when the price is high and more when it's low, never sells | yes |
 | `BuyWhenDownStrategy` | Buys in parts as the price falls from its peak, never sells | yes |
 | `MACrossOverStrategy` | Buys and sells when the EMA crosses the moving average | yes |
 | `BuyLowSellHighStrategy` | Sells when up a given percent, buys again near the low of the period | no |
 | `SaveCashInvestWhenDropStrategy` | Saves cash and invests it when the price has dropped from its recent maximum | no |
 | `RsiDipStrategy` | Invests all cash on a short dip in an uptrend (price above its moving average, low RSI), never sells | yes |
-| `HulbertNasdaqSentimentStrategy` | Buys when the Hulbert Nasdaq sentiment index is low, optionally sells when it's high | yes |
+| `HulbertNasdaqSentimentStrategy` | Buys when the Hulbert Nasdaq sentiment index is low (by level, or for the past year), optionally sells when it's high | yes |
 
 Only strategies with a walk-forward setup can be used in the walk-forward and comparison runs.
 
@@ -109,6 +110,13 @@ Only strategies with a walk-forward setup can be used in the walk-forward and co
 * A run that doesn't continue an earlier one takes its first peak from the previous 48 months of history, when there is some.
 * The optimizer tries steps of 3..17% and 0..10 non-down days.
 
+### Price-aware DCA
+
+* The price is high (low) when it's more than `Band` above (below) its `SmaDays`-day average.
+* Each month may invest `HighShare` of the monthly amount while high, the monthly amount while normal, and `LowMultiple` amounts while low.
+  Prices are checked every day, and only the difference to what was already invested that month is bought.
+* The optimizer tries averages of 50..200 days, bands of 0..15%, high shares of 0..75% and low multiples of 1.5, 2, 3, 5 or all the cash.
+
 ### RSI dip
 
 * Buys with all cash when the close is above its `SmaDays`-day average and the `RsiDays`-day RSI is below `BuyBelow`.
@@ -120,7 +128,8 @@ Only strategies with a walk-forward setup can be used in the walk-forward and co
 The [HNNSI](https://hulbertratings.com/nasdaq-sentiment/) is the average Nasdaq exposure recommended by short-term market timers,
 read as a contrarian signal. The strategy invests all cash while the index is below the buy level, and optionally sells
 everything while it's above the sell level. It acts on the previous day's value, because the index is published after the close.
-The optimizer tries buy levels of -70..-16% and sell levels of 65..94% or never selling, in steps of 1.
+The optimizer tries two kinds of buy level: a fixed value of the index (-70..-16%), or "in the lowest X% of the past year"
+(X = 1..30), which follows calm and volatile periods. Sell levels are 65..94% or never selling. All in steps of 1.
 It only picks a buy level that came up at least 3 separate times in the in-sample window (signals less than a month apart
 count as one), so that a single lucky dip can't decide the parameters.
 

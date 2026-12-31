@@ -67,10 +67,10 @@ namespace StrategyTester
 
 				if (bestStrategy == null)
 					throw new Exception("No best strategy has been found, most likely all results failed the InSample filter.");
-				
+
 				Console.WriteLine($"Best strategy: {bestStrategy.ParametersDescription}");
 
-				var oosRunReport  = bestStrategy.Run(outOfSample, firstOosRun, initialInvestment, initialCash, initialShares, lastBuy, initialCostBasis,
+				var oosRunReport = bestStrategy.Run(outOfSample, firstOosRun, initialInvestment, initialCash, initialShares, lastBuy, initialCostBasis,
 					isContinuation: !firstOosRun, initialState: initialState,
 					startIndex: oosStart, annualInterestRate: annualInterestRate);
 

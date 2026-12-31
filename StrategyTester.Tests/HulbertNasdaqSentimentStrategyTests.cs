@@ -5,6 +5,24 @@ namespace StrategyTester.Tests;
 [TestFixture]
 public class HulbertNasdaqSentimentStrategyTests
 {
+	[Test]
+	public void BuysInTheLowestShareOfThePastYear()
+	{
+		// 250 values of 0..99, then one that is low for that year although far above any fixed level
+		var values    = Enumerable.Range(0, 250).Select(i => (decimal)(i % 100)).Append(5m).ToArray();
+		var sentiment = Sentiment(values);
+
+		Assert.That(sentiment.PercentOfPastYearBelow(Start.AddDays(251)), Is.LessThan(10m));
+		Assert.That(sentiment.PercentOfPastYearBelow(Start.AddDays(100)), Is.Null); // not a year of history yet
+
+		var prices   = Enumerable.Repeat(10m, 252).ToArray();
+		var strategy = new HulbertNasdaqSentimentStrategy("X", sentiment, 10, buyBelowPastYear: true);
+		var report   = strategy.Run(Daily(prices), true, 100, 100, startIndex: 251);
+
+		Assert.That(report.TotalTradeCount, Is.EqualTo(1));
+		Assert.That(strategy.ParametersDescription, Does.StartWith("Buy below = lowest 10% of year"));
+	}
+
 	private static SentimentSeries Sentiment(params decimal[] values) =>
 		new(values.Select((v, i) => (Start.AddDays(i), v)));
 
@@ -103,8 +121,8 @@ public class HulbertNasdaqSentimentStrategyTests
 	{
 		var grid = HulbertNasdaqSentimentStrategy.ParameterGrid("X", Sentiment(0)).Cast<HulbertNasdaqSentimentStrategy>().ToList();
 
-		Assert.That(grid,                                 Has.Count.EqualTo(55 * 31)); // buy -70..-16, sell 65..94 or never
-		Assert.That(grid.Count(x => x.SellAbove == null), Is.EqualTo(55));
+		Assert.That(grid,                                 Has.Count.EqualTo(85 * 31)); // buy -70..-16 or lowest 1..30%, sell 65..94 or never
+		Assert.That(grid.Count(x => x.SellAbove == null), Is.EqualTo(85));
 	}
 
 	[Test]
