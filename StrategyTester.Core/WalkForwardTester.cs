@@ -1,5 +1,4 @@
-﻿using CodeJam.Threading;
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 
 namespace StrategyTester
 {
@@ -170,38 +169,52 @@ namespace StrategyTester
 			int     startIndex         = 0,
 			decimal annualInterestRate = 0)
 		{
-			RunReport? bestRunReport = null;
-			StrategyBase?  bestStrategy  = null;
-			var bestLock             = new object();
+			RunReport?    bestRunReport = null;
+			StrategyBase? bestStrategy  = null;
+			long          bestIndex     = -1;
+			var           bestLock      = new object();
 
-			ParallelExtensions.RunInParallel(
-				_getStrategiesWithDifferentParams(), 
-				//Environment.ProcessorCount - 1, 
-				1, // 1 thread for testing
-				strategy =>
+			var strategies = _getStrategiesWithDifferentParams().ToList();
+
+			// Heatmap entries are collected by grid position and added afterwards, so they don't depend on thread timing
+			var heatmapEntries = new ((decimal x, decimal y) key, decimal value)?[strategies.Count];
+
+			Parallel.For(0, strategies.Count, i =>
+			{
+				var strategy  = strategies[i];
+				var runReport = strategy.Run(inSample, true, initialInvestment, initialInvestment, startIndex: startIndex, annualInterestRate: annualInterestRate);
+
+				if (!iisFilter(runReport))
+					return;
+
+				heatmapEntries[i] = (runReport.HeatmapKey, runReport.HeatmapValue);
+
+				// Update the best candidate under a lock to make read/compare/write atomic.
+				lock (bestLock)
 				{
-					var runReport = strategy.Run(inSample, true, initialInvestment, initialInvestment, startIndex: startIndex, annualInterestRate: annualInterestRate);
-
-					if (!iisFilter(runReport))
-						return;
-
-					// Safely get-or-create the list in the concurrent dictionary and lock it when mutating it.
-					var list = heatmap.GetOrAdd(runReport.HeatmapKey, _ => new List<decimal>());
-					lock (list)
+					// Of equally good strategies the first one in the grid wins, whichever finishes first
+					if (bestRunReport == null
+						|| _areLastResultsBetter((bestRunReport, runReport))
+						|| (i < bestIndex && !_areLastResultsBetter((runReport, bestRunReport))))
 					{
-						list.Add(runReport.HeatmapValue);
+						bestRunReport = runReport;
+						bestStrategy  = strategy;
+						bestIndex     = i;
 					}
+				}
+			});
 
-					// Update the best candidate under a lock to make read/compare/write atomic.
-					lock (bestLock)
-					{
-						if (bestRunReport == null || _areLastResultsBetter((bestRunReport, runReport)))
-						{
-							bestRunReport = runReport;
-							bestStrategy  = strategy;
-						}
-					}
-				});
+			foreach (var entry in heatmapEntries)
+			{
+				if (entry is not var (key, value))
+					continue;
+
+				var list = heatmap.GetOrAdd(key, _ => new List<decimal>());
+				lock (list)
+				{
+					list.Add(value);
+				}
+			}
 
 			return (bestStrategy, bestRunReport);
 		}

@@ -6,11 +6,10 @@
 		public  readonly int MaDays;
 		
 		private readonly bool     _allowSellingAtLoss;
-		private          decimal? _currentMA;
-		private          decimal? _maPrev;
-		private          decimal? _currentEMA;
-		private          decimal? _emaPrev;
-		private          decimal  _price;
+		private          decimal[] _ma  = [];
+		private          decimal[] _ema = [];
+		private          int       _index;
+		private          decimal   _price;
 
 		public override IReadOnlyList<(string Name, string Value)> Parameters => [("EMA days", $"{EmaDays}"), ("MA days", $"{MaDays}")];
 
@@ -34,25 +33,27 @@
 
 		public override (string x, string y) HeatmapAxisLabels => ("MA Days", "EMA Days");
 
+		protected override void OnRunStarting()
+		{
+			// Looked up once per run: a cache lookup on every day is too slow for a grid of thousands of strategies
+			_ma  = IndicatorFunctions.MovingAverageSeries(DataPoints, MaDays);
+			_ema = IndicatorFunctions.ExponentialMovingAverageSeries(DataPoints, EmaDays);
+		}
+
 		protected override bool CalcDailyParametersAndDecideIfCanBuyOrSell(int currentIndex)
 		{
-			var dp = DataPoints[currentIndex];
-			_price = dp.ClosingPrice;
+			_index = currentIndex;
+			_price = DataPoints[currentIndex].ClosingPrice;
 
-			_currentMA  = IndicatorFunctions.MovingAverage(Ticker, DataPoints, MaDays, currentIndex);
-			_maPrev     = IndicatorFunctions.MovingAverage(Ticker, DataPoints, MaDays, currentIndex - 1);
-			_currentEMA = IndicatorFunctions.ExponentialMovingAverage(Ticker, DataPoints, EmaDays, currentIndex);
-			_emaPrev    = IndicatorFunctions.ExponentialMovingAverage(Ticker, DataPoints, EmaDays, currentIndex - 1);
-
-			if (_currentMA == null || _currentEMA == null)
-				return false;
-
-			return true;
+			return currentIndex >= Math.Max(MaDays, EmaDays) - 1;
 		}
+
+		// Yesterday's averages exist only from the second day that today's ones do
+		private bool HasPreviousDay => _index >= Math.Max(MaDays, EmaDays);
 
 		protected override bool ShouldEnter()
 		{
-			return _emaPrev < _maPrev && _currentEMA > _currentMA;
+			return HasPreviousDay && _ema[_index - 1] < _ma[_index - 1] && _ema[_index] > _ma[_index];
 		}
 		
 		protected override bool ShouldExit()
@@ -60,7 +61,7 @@
 			if (!_allowSellingAtLoss && LastBuy != null && _price < LastBuy.ClosingPrice)
 				return false;
 				
-			return _emaPrev > _maPrev && _currentEMA < _currentMA;
+			return HasPreviousDay && _ema[_index - 1] > _ma[_index - 1] && _ema[_index] < _ma[_index];
 		}
 
 		public override IEnumerable<StrategyBase> GenerateStrategies(string ticker) => ParameterGrid(ticker, AmountEachMonth);

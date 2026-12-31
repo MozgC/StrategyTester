@@ -206,10 +206,15 @@
 				if (currentInvestment > Peak)
 					Peak = currentInvestment;
 
-				decimal currentDrawdownFromPeak = Peak > 0 ? (Peak - currentInvestment) / Peak * 100 : 0;
+				// Decimal division is slow, so first rule out (by multiplying) the days that can't be a new maximum.
+				// The small margin makes sure that rounding never rules out a day the division would count.
+				if (Peak > 0 && (Peak - currentInvestment) * 100 > (MaxDrawdownPercent - 0.000000001m) * Peak)
+				{
+					decimal currentDrawdownFromPeak = (Peak - currentInvestment) / Peak * 100;
 
-				if (currentDrawdownFromPeak > MaxDrawdownPercent)
-					MaxDrawdownPercent = currentDrawdownFromPeak;
+					if (currentDrawdownFromPeak > MaxDrawdownPercent)
+						MaxDrawdownPercent = currentDrawdownFromPeak;
+				}
 
 				// Deposits arrive before the strategy makes today's decision
 				IsMonthStart   = i == StartIndex ? isContinuation : !IsSameMonth(DataPoints[i - 1].Date, dp.Date);

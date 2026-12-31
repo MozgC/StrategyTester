@@ -22,7 +22,11 @@ namespace StrategyTester
 			var data3 = _yahooClient.GetStockSplitDataAsync(ticker, DataFrequency.Daily, DateTime.Today.AddYears(-10),
 				DateTime.Today.AddDays(1), true).Result;
 			*/
-			return data.DateList.Select((t, i) => new StockPrice(t, (decimal) data.CloseList[i])).ToList();
+			// Yahoo can return days without a close price (e.g. today), which arrive here as 0
+			return data.DateList
+				.Select((t, i) => new StockPrice(t, (decimal) data.CloseList[i]))
+				.Where(x => x.ClosingPrice > 0)
+				.ToList();
 		}
 	}
 }

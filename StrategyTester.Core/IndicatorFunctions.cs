@@ -9,27 +9,15 @@ namespace StrategyTester
 		// ticker and dates but change prices, and walk-forward windows change where the EMA seed starts.
 		// ConditionalWeakTable lets a series' cache be collected together with the series.
 		// NOTE: a series must not be mutated after indicators have been calculated on it.
-		private static readonly ConditionalWeakTable<IList<StockPrice>, ConcurrentDictionary<(int index, int periods), decimal>> _maCache  = new();
-		private static readonly ConditionalWeakTable<IList<StockPrice>, ConcurrentDictionary<int, decimal[]>>                    _emaCache = new();
+		private static readonly ConditionalWeakTable<IList<StockPrice>, ConcurrentDictionary<int, decimal[]>> _maCache  = new();
+		private static readonly ConditionalWeakTable<IList<StockPrice>, ConcurrentDictionary<int, decimal[]>> _emaCache = new();
 
 		/// <param name="ticker">Not used; kept for call-site compatibility.</param>
 		public static decimal? MovingAverage(string ticker, IList<StockPrice> dataPoints, int periods, int currentDayIndex)
 		{
 			if (currentDayIndex < periods - 1) return null;  // Need 'periods' points: indexes currentDayIndex-periods+1 .. currentDayIndex
 
-			var cache = _maCache.GetValue(dataPoints, _ => new ConcurrentDictionary<(int index, int periods), decimal>());
-
-			return cache.GetOrAdd((currentDayIndex, periods), key =>
-			{
-				decimal sum = 0;
-
-				for (int i = key.index; i > key.index - key.periods; i--)
-				{
-					sum += dataPoints[i].ClosingPrice;
-				}
-
-				return sum / key.periods;
-			});
+			return MovingAverageSeries(dataPoints, periods)[currentDayIndex];
 		}
 
 		/// <param name="ticker">Not used; kept for call-site compatibility.</param>
@@ -37,10 +25,44 @@ namespace StrategyTester
 		{
 			if (currentDayIndex < periods - 1) return null;  // Need at least 'periods' points for SMA seed
 
-			var cache = _emaCache.GetValue(dataPoints, _ => new ConcurrentDictionary<int, decimal[]>());
-			var emas  = cache.GetOrAdd(periods, p => CalculateEmaSeries(dataPoints, p));
+			return ExponentialMovingAverageSeries(dataPoints, periods)[currentDayIndex];
+		}
 
-			return emas[currentDayIndex];
+		/// <summary>
+		/// The moving average for every day of the series (cached). Entries before index periods-1 are unused.
+		/// Fetch it once and index into it in hot loops.
+		/// </summary>
+		public static decimal[] MovingAverageSeries(IList<StockPrice> dataPoints, int periods) =>
+			_maCache
+				.GetValue(dataPoints, _ => new ConcurrentDictionary<int, decimal[]>())
+				.GetOrAdd(periods, static (p, data) => CalculateMaSeries(data, p), dataPoints);
+
+		/// <summary>
+		/// The exponential moving average for every day of the series (cached). Entries before index periods-1 are unused.
+		/// </summary>
+		public static decimal[] ExponentialMovingAverageSeries(IList<StockPrice> dataPoints, int periods) =>
+			_emaCache
+				.GetValue(dataPoints, _ => new ConcurrentDictionary<int, decimal[]>())
+				.GetOrAdd(periods, static (p, data) => CalculateEmaSeries(data, p), dataPoints);
+
+		// Rolling sum: one pass whatever the period is
+		private static decimal[] CalculateMaSeries(IList<StockPrice> dataPoints, int periods)
+		{
+			var averages = new decimal[dataPoints.Count];
+			decimal sum  = 0m;
+
+			for (int i = 0; i < dataPoints.Count; i++)
+			{
+				sum += dataPoints[i].ClosingPrice;
+
+				if (i >= periods)
+					sum -= dataPoints[i - periods].ClosingPrice;
+
+				if (i >= periods - 1)
+					averages[i] = sum / periods;
+			}
+
+			return averages;
 		}
 
 		// EMA for the whole series in one pass, seeded with the SMA of the first 'periods' prices.

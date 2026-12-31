@@ -71,6 +71,20 @@ public class WalkForwardMoreTests
 	}
 
 	[Test]
+	public void FindBestStrategyOnInSample_ParallelRunsStillPickTheFirstOfTheTiedStrategies()
+	{
+		var grid   = Enumerable.Range(2, 500).Select(ma => (StrategyBase)new MACrossOverStrategy("X", 1, ma)).ToList();
+		var tester = new WalkForwardTester(() => grid, _ => false); // nothing is ever better: all are tied
+
+		for (int i = 0; i < 20; i++)
+		{
+			var (best, _) = tester.FindBestStrategyOnInSample(Daily(10m, 11m, 12m), _ => true, new());
+
+			Assert.That(best, Is.SameAs(grid[0]));
+		}
+	}
+
+	[Test]
 	public void FindBestStrategyOnInSample_FilteredRunsAreNotSelectedNorInHeatmap()
 	{
 		var tester  = new WalkForwardTester(HoldAndCash, HigherProfit);
