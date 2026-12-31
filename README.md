@@ -163,6 +163,10 @@ in Program.Rebalancing.cs (SMH, XBI, XLF, XLP by default).
 
 The result is a table (final value, XIRR, max drawdown, trades), the parameters picked for each year, and a graph.
 
+![Rebalancing comparison](Images/RebalancingComparison.png)
+
+*SMH, XBI, XLF, XLP, $1,000 initial investment plus $1,000 each month.*
+
 ## Adding your own strategy
 
 1. Create a class in StrategyTester.Core derived from `StrategyBase` and implement the required methods.
